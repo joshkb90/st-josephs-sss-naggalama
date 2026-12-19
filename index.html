@@ -49,7 +49,7 @@
     <div class="reveal">
       <p class="eyebrow">Est. 1967 &middot; Lugazi Diocese</p>
       <h1>Disciplined We <em>Succeed</em></h1>
-      <p class="lede">Welcome to <strong>St.&nbsp;Joseph&rsquo;s Senior Secondary School Naggalama</strong> &mdash; a Catholic-founded, non-profit day and boarding school where young people maximise their potential in light of Christ&rsquo;s teaching. For nearly six decades we have formed disciplined, God-fearing and self-reliant learners &mdash; and our results speak for themselves.</p>
+      <p class="lede" id="homeWelcomeText">Welcome to <strong>St.&nbsp;Joseph&rsquo;s Senior Secondary School Naggalama</strong> &mdash; a Catholic-founded, non-profit day and boarding school where young people maximise their potential in light of Christ&rsquo;s teaching. For nearly six decades we have formed disciplined, God-fearing and self-reliant learners &mdash; and our results speak for themselves.</p>
       <div class="hero-actions">
         <a class="btn btn-gold" href="about.html">Discover Our School <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></a>
         <a class="btn btn-ghostlight" href="uneb-results.html">Our UNEB Results</a>
@@ -188,8 +188,8 @@
     </div>
     <div class="reveal">
       <p class="eyebrow">Life at Naggalama</p>
-      <h2>More than academics &mdash; a home away from home</h2>
-      <p>Education here is holistic. Alongside rigorous academics, learners engage in sports, debate, music, dance and drama, leadership and community service &mdash; discovering their talents and building self-confidence.</p>
+      <h2 id="homeLifeTitle">More than academics &mdash; a home away from home</h2>
+      <p id="homeLifeText">Education here is holistic. Alongside rigorous academics, learners engage in sports, debate, music, dance and drama, leadership and community service &mdash; discovering their talents and building self-confidence.</p>
       <ul class="checklist">
         <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg><span><strong>37+ clubs and societies</strong> &mdash; academic, cultural and faith-based, from Science &amp; Innovation to the Legion of Mary.</span></li>
         <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg><span><strong>Modern boarding facilities</strong> &mdash; including the Prince of Peace boys&rsquo; dormitory (450 students) and Our Lady Tower of Ivory girls&rsquo; dormitory.</span></li>
@@ -278,7 +278,7 @@
       </div>
       <a class="btn btn-outline" href="gallery.html">View Full Gallery</a>
     </div>
-    <div class="gal-grid" style="margin-top:2.2em;grid-template-columns:repeat(4,1fr)">
+    <div class="gal-grid" id="homeGalleryGrid" style="margin-top:2.2em;grid-template-columns:repeat(4,1fr)">
       <figure class="gal-item wide reveal" style="margin:0"><img src="assets/img/thumb/DSC_0009-scaled.jpg" alt="Welcome our dear Bishop" loading="lazy"><figcaption>Welcome our dear Bishop</figcaption></figure>
       <figure class="gal-item reveal" style="margin:0"><img src="assets/img/thumb/DSC_0013-scaled.jpg" alt="The bishop receives a bouquet from S1 students" loading="lazy"><figcaption>The bishop receives a bouquet from S1 students</figcaption></figure>
       <figure class="gal-item reveal" style="margin:0"><img src="assets/img/thumb/DSC_0129-scaled.jpg" alt="Headteacher receives the new dormitory administration from the bishop" loading="lazy"><figcaption>Headteacher receives the new dormitory administration from the bishop</figcaption></figure>
@@ -348,6 +348,8 @@
 </div></div>
 </footer>
 <button class="to-top" id="toTop" aria-label="Back to top"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></button>
+<script src="assets/js/firebase/config.js"></script>
+<script src="assets/js/firebase/public-site.js"></script>
 <script src="assets/js/main.js"></script>
 </body>
 </html>

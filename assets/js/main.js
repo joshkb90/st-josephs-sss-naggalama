@@ -47,20 +47,23 @@
     revealEls.forEach(function (el) { el.classList.add("in"); });
   }
 
-  /* ---------- news filter + search ---------- */
-  var grid = document.getElementById("newsGrid");
-  if (grid) {
-    var cards = Array.prototype.slice.call(grid.querySelectorAll("[data-cat]"));
-    var buttons = document.querySelectorAll(".fbtn[data-filter]");
+  /* ---------- news filter + search (re-runnable after dynamic render) ---------- */
+  var newsFilterInitDone = false;
+  var activeNewsFilter = "all";
+  function initNewsFilter() {
+    var grid = document.getElementById("newsGrid");
+    if (!grid) return;
+    var filterbar = document.querySelector(".filterbar");
     var searchInput = document.getElementById("newsSearch");
     var empty = document.getElementById("newsEmpty");
-    var activeFilter = "all";
+    if (!filterbar) return;
     function apply() {
+      var cards = Array.prototype.slice.call(grid.querySelectorAll("[data-cat]"));
       var q = searchInput ? searchInput.value.trim().toLowerCase() : "";
       var visible = 0;
       cards.forEach(function (card) {
         var cats = (card.getAttribute("data-cat") || "").split(",").map(function (s) { return s.trim(); });
-        var matchCat = activeFilter === "all" || cats.indexOf(activeFilter) !== -1;
+        var matchCat = activeNewsFilter === "all" || cats.indexOf(activeNewsFilter) !== -1;
         var matchQ = !q || (card.getAttribute("data-search") || "").indexOf(q) !== -1;
         var show = matchCat && matchQ;
         card.style.display = show ? "" : "none";
@@ -68,29 +71,49 @@
       });
       if (empty) empty.style.display = visible === 0 ? "block" : "none";
     }
-    buttons.forEach(function (b) {
-      b.addEventListener("click", function () {
-        buttons.forEach(function (x) { x.classList.remove("active"); });
-        b.classList.add("active");
-        activeFilter = b.getAttribute("data-filter");
-        apply();
+    if (!newsFilterInitDone) {
+      filterbar.addEventListener("click", function (e) {
+        var b = e.target.closest("button[data-filter]");
+        if (!b) return;
+        activeNewsFilter = b.getAttribute("data-filter") || "all";
+        initNewsFilter();
       });
-    });
-    if (searchInput) searchInput.addEventListener("input", apply);
-    /* deep-link: news.html?cat=Academics... */
-    var params = new URLSearchParams(window.location.search);
-    var wanted = params.get("cat");
-    if (wanted) {
-      buttons.forEach(function (b) {
-        if (b.getAttribute("data-filter") === wanted) {
-          buttons.forEach(function (x) { x.classList.remove("active"); });
-          b.classList.add("active");
-          activeFilter = wanted;
-        }
+      if (searchInput) searchInput.addEventListener("input", apply);
+      /* deep-link: news.html?cat=Academics... */
+      var params = new URLSearchParams(window.location.search);
+      var wanted = params.get("cat");
+      if (wanted) activeNewsFilter = wanted;
+      newsFilterInitDone = true;
+    }
+    var buttons = Array.prototype.slice.call(filterbar.querySelectorAll("button[data-filter]"));
+    if (activeNewsFilter !== "all" && !buttons.some(function (b) { return b.getAttribute("data-filter") === activeNewsFilter; })) activeNewsFilter = "all";
+    buttons.forEach(function (b) { b.classList.toggle("active", b.getAttribute("data-filter") === activeNewsFilter); });
+    apply();
+  }
+  initNewsFilter();
+  window.addEventListener("news-rendered", initNewsFilter);
+
+  /* ---------- gallery album filter ---------- */
+  var galleryFilterBound = false;
+  function initGalleryFilters() {
+    var filter = document.getElementById("galFilter");
+    if (!filter) return;
+    if (!galleryFilterBound) {
+      filter.addEventListener("click", function (e) {
+        var b = e.target.closest("button[data-album]");
+        if (!b) return;
+        filter.querySelectorAll("button[data-album]").forEach(function (x) { x.classList.toggle("active", x === b); });
+        var want = b.getAttribute("data-album");
+        document.querySelectorAll(".gal-item[data-album]").forEach(function (item) {
+          item.style.display = (want === "all" || item.getAttribute("data-album") === want) ? "" : "none";
+        });
+        window.dispatchEvent(new CustomEvent("gallery-filtered"));
       });
-      apply();
+      galleryFilterBound = true;
     }
   }
+  initGalleryFilters();
+  window.addEventListener("gallery-rendered", initGalleryFilters);
 
   /* ---------- gallery lightbox ---------- */
   var galItems = Array.prototype.slice.call(document.querySelectorAll(".gal-item"));
@@ -100,15 +123,21 @@
     var lbCap = document.getElementById("lbCap");
     var lbCount = document.getElementById("lbCount");
     var idx = 0;
+    var lbList = galItems;
+    function visibleItems() {
+      return galItems.filter(function (i) { return i.style.display !== "none"; });
+    }
     function openLb(i) {
-      idx = i;
-      var item = galItems[idx];
+      lbList = visibleItems();
+      if (!lbList.length) lbList = galItems;
+      idx = ((i % lbList.length) + lbList.length) % lbList.length;
+      var item = lbList[idx];
       var img = item.querySelector("img");
       lbImg.src = img.getAttribute("data-full") || img.src;
       lbImg.alt = img.alt || "";
       var cap = item.querySelector("figcaption");
       lbCap.textContent = cap ? cap.textContent.trim() : (img.alt || "");
-      lbCount.textContent = (idx + 1) + " / " + galItems.length;
+      lbCount.textContent = (idx + 1) + " / " + lbList.length;
       lb.classList.add("open");
       document.body.style.overflow = "hidden";
     }
@@ -117,12 +146,20 @@
       document.body.style.overflow = "";
     }
     function step(d) {
-      idx = (idx + d + galItems.length) % galItems.length;
-      openLb(idx);
+      openLb(idx + d);
     }
-    galItems.forEach(function (item, i) {
-      item.addEventListener("click", function () { openLb(i); });
-    });
+    function bindGalleryItems() {
+      galItems = Array.prototype.slice.call(document.querySelectorAll(".gal-item"));
+      galItems.forEach(function (item) {
+        if (item.dataset.lbBound) return;
+        item.dataset.lbBound = "1";
+        item.addEventListener("click", function () {
+          openLb(visibleItems().indexOf(item));
+        });
+      });
+    }
+    bindGalleryItems();
+    window.addEventListener("gallery-rendered", bindGalleryItems);
     document.getElementById("lbClose").addEventListener("click", closeLb);
     document.getElementById("lbPrev").addEventListener("click", function () { step(-1); });
     document.getElementById("lbNext").addEventListener("click", function () { step(1); });
@@ -135,23 +172,40 @@
     });
   }
 
-  /* ---------- enquiry form (mailto compose) ---------- */
+  /* ---------- enquiry form (backend-connected, mailto fallback) ---------- */
   var form = document.getElementById("enquiryForm");
   if (form) {
+    var submitBtn = form.querySelector('button[type="submit"]');
     form.addEventListener("submit", function (e) {
       e.preventDefault();
       var name = document.getElementById("fName").value.trim();
       var phone = document.getElementById("fPhone").value.trim();
+      var email = document.getElementById("fEmail").value.trim();
       var topic = document.getElementById("fTopic").value;
       var msg = document.getElementById("fMsg").value.trim();
-      var subject = encodeURIComponent(topic + " — St. Joseph's SSS Naggalama website enquiry");
-      var body = encodeURIComponent(
-        "Name: " + name + "\nPhone: " + phone + "\nTopic: " + topic + "\n\n" + msg
-      );
-      window.location.href = "mailto:naggalamast@gmail.com?subject=" + subject + "&body=" + body;
-      form.reset();
       var ok = document.getElementById("formOk");
-      if (ok) ok.classList.add("show");
+      var error = document.getElementById("formError");
+      var trap = document.getElementById("fWebsite");
+      if (ok) ok.classList.remove("show");
+      if (error) { error.classList.remove("show"); error.textContent = ""; }
+      function done() {
+        form.reset();
+        if (ok) ok.classList.add("show");
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = "Send Enquiry"; }
+      }
+      function failed(message) {
+        if (error) { error.textContent = message; error.classList.add("show"); }
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = "Send Enquiry"; }
+      }
+      var backend = window.NaggalamaBackend || {};
+      if (((backend.configured && backend.ready) || backend.workerConfigured) && backend.submitEnquiry) {
+        if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = "Sending…"; }
+        backend.submitEnquiry({ name: name, phone: phone || null, email: email || null, topic: topic, message: msg, website: trap ? trap.value : "" })
+          .then(function () { done(); })
+          .catch(function (err) { failed(err && err.message ? err.message : "We could not save your enquiry. Please email the school office directly."); });
+      } else {
+        failed("The online enquiry service is not connected yet, so your message has not been sent. Please email naggalamast@gmail.com or call +256 414 376935.");
+      }
     });
   }
 

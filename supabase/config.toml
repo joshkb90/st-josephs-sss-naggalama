@@ -1,0 +1,5 @@
+[functions.submit-enquiry]
+verify_jwt = false
+
+[functions.manage-staff]
+verify_jwt = false

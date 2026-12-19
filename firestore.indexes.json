@@ -1,0 +1,14 @@
+{
+  "indexes": [
+    {"collectionGroup":"articles","queryScope":"COLLECTION","fields":[{"fieldPath":"status","order":"ASCENDING"},{"fieldPath":"published_at","order":"DESCENDING"}]},
+    {"collectionGroup":"articles","queryScope":"COLLECTION","fields":[{"fieldPath":"status","order":"ASCENDING"},{"fieldPath":"updated_at","order":"DESCENDING"}]},
+    {"collectionGroup":"gallery","queryScope":"COLLECTION","fields":[{"fieldPath":"is_published","order":"ASCENDING"},{"fieldPath":"status","order":"ASCENDING"},{"fieldPath":"sort_order","order":"ASCENDING"}]},
+    {"collectionGroup":"gallery_albums","queryScope":"COLLECTION","fields":[{"fieldPath":"is_published","order":"ASCENDING"},{"fieldPath":"sort_order","order":"ASCENDING"}]},
+    {"collectionGroup":"announcements","queryScope":"COLLECTION","fields":[{"fieldPath":"is_published","order":"ASCENDING"},{"fieldPath":"published_at","order":"DESCENDING"}]},
+    {"collectionGroup":"enquiries","queryScope":"COLLECTION","fields":[{"fieldPath":"created_at","order":"DESCENDING"}]},
+    {"collectionGroup":"notifications","queryScope":"COLLECTION","fields":[{"fieldPath":"recipient_id","order":"ASCENDING"},{"fieldPath":"created_at","order":"DESCENDING"}]},
+    {"collectionGroup":"approval_comments","queryScope":"COLLECTION","fields":[{"fieldPath":"article_id","order":"ASCENDING"},{"fieldPath":"created_at","order":"DESCENDING"}]},
+    {"collectionGroup":"approval_comments","queryScope":"COLLECTION","fields":[{"fieldPath":"photo_id","order":"ASCENDING"},{"fieldPath":"created_at","order":"DESCENDING"}]}
+  ],
+  "fieldOverrides": []
+}

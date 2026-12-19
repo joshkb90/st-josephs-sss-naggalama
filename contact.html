@@ -38,7 +38,7 @@
   </ul></nav>
 </div>
 <div class="mobile-panel" id="mobilePanel"><div class="wrap">
-  <a href="index.html">Home</a><a href="about.html">About Us</a><a href="academics.html">Academics</a><a href="clubs.html">Clubs</a><a href="projects.html">Our Projects</a><a href="uneb-results.html">UNEB Results</a><a href="gallery.html">Photo Gallery</a><a href="news.html">News</a><a class="btn btn-gold class="active"" href="contact.html">Contact Us</a>
+  <a href="index.html">Home</a><a href="about.html">About Us</a><a href="academics.html">Academics</a><a href="clubs.html">Clubs</a><a href="projects.html">Our Projects</a><a href="uneb-results.html">UNEB Results</a><a href="gallery.html">Photo Gallery</a><a href="news.html">News</a><a class="btn btn-gold active" href="contact.html">Contact Us</a>
 </div></div>
 </header>
 
@@ -89,15 +89,21 @@
   <div class="form-card reveal" id="enquiry">
     <p class="eyebrow">Send an Enquiry</p>
     <h2 style="font-size:1.7rem">Contact Now</h2>
-    <div class="form-ok" id="formOk">Thank you &mdash; your email app should now open with your message addressed to the school office. If it does not, please email us directly at <a href="mailto:naggalamast@gmail.com">naggalamast@gmail.com</a>.</div>
+    <div class="form-ok" id="formOk" role="status" aria-live="polite">Thank you. Your enquiry has been received by the school office. We will respond using the contact details you provided.</div>
+    <div class="form-error" id="formError" role="alert" aria-live="assertive"></div>
     <form id="enquiryForm">
+      <div class="form-trap" aria-hidden="true"><label for="fWebsite">Leave this field blank</label><input type="text" id="fWebsite" name="website" tabindex="-1" autocomplete="off"></div>
       <div class="field">
         <label for="fName">Your name</label>
-        <input type="text" id="fName" name="name" required autocomplete="name" placeholder="e.g. Jane Nakato">
+        <input type="text" id="fName" name="name" required minlength="2" maxlength="100" autocomplete="name" placeholder="e.g. Jane Nakato">
       </div>
       <div class="field">
         <label for="fPhone">Phone number</label>
-        <input type="tel" id="fPhone" name="phone" autocomplete="tel" placeholder="e.g. +256 7XX XXX XXX">
+        <input type="tel" id="fPhone" name="phone" maxlength="40" autocomplete="tel" placeholder="e.g. +256 7XX XXX XXX">
+      </div>
+      <div class="field">
+        <label for="fEmail">Email address <span class="muted">(optional)</span></label>
+        <input type="email" id="fEmail" name="email" maxlength="254" autocomplete="email" placeholder="you@example.com">
       </div>
       <div class="field">
         <label for="fTopic">I am enquiring about</label>
@@ -112,10 +118,10 @@
       </div>
       <div class="field">
         <label for="fMsg">Your message</label>
-        <textarea id="fMsg" name="message" rows="5" required placeholder="How can we help you?"></textarea>
+        <textarea id="fMsg" name="message" rows="5" required minlength="5" maxlength="4000" placeholder="How can we help you?"></textarea>
       </div>
-      <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center">Send via Email</button>
-      <p class="form-note" style="margin-top:.9em">Submitting opens your email app with the message addressed to <a href="mailto:naggalamast@gmail.com">naggalamast@gmail.com</a>. Prefer to talk? Call <a href="tel:+256414376935">+256 414 376935</a> during office hours.</p>
+      <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center">Send Enquiry</button>
+      <p class="form-note" style="margin-top:.9em">Your message is sent securely to the school office. If the enquiry service is unavailable, email <a href="mailto:naggalamast@gmail.com">naggalamast@gmail.com</a> or call <a href="tel:+256414376935">+256 414 376935</a> during office hours.</p>
     </form>
   </div>
 </div></section>
@@ -185,6 +191,8 @@
 </div></div>
 </footer>
 <button class="to-top" id="toTop" aria-label="Back to top"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></button>
+<script src="assets/js/firebase/config.js"></script>
+<script src="assets/js/firebase/public-site.js"></script>
 <script src="assets/js/main.js"></script>
 </body>
 </html>

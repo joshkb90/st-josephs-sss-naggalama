@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Staff Management — Naggalama Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+<link rel="icon" href="../assets/img/web/Logo-1.jpg">
+<link rel="stylesheet" href="assets/admin.css">
+</head>
+<body data-page="staff"><div class="admin-shell"><aside class="sidebar" id="adminSidebar"></aside><main class="main"><div class="admin-top"><h1>Staff Management</h1><a class="btn btn-outline btn-sm" href="../index.html">View Public Website</a></div>
+<div class="notice notice-warn">Administrators only. Staff are invited by email and set their own password from the secure Firebase reset link. Public self-registration is disabled.</div>
+<div class="panel" style="max-width:760px"><h2>Invite a staff member</h2>
+  <div class="row2"><div class="field"><label for="staffName">Staff member name</label><input id="staffName" type="text" minlength="2" maxlength="100" autocomplete="name" required></div>
+    <div class="field"><label for="staffEmail">School email</label><input id="staffEmail" type="email" maxlength="254" autocomplete="email" required></div></div>
+  <div class="field"><label for="staffRole">Role</label><select id="staffRole"><option value="teacher">Teacher</option><option value="admin">Administrator</option></select></div>
+  <div class="actions"><button class="btn btn-primary" id="inviteStaffBtn" type="button">Send invitation</button></div>
+</div>
+<div id="staffList"><p class="muted">Loading staff…</p></div>
+</main></div><div class="toast" id="toast"></div>
+<script src="../assets/js/firebase/config.js"></script>
+<script src="assets/admin.js"></script>
+</body>
+</html>

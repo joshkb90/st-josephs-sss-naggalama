@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contact Enquiries — Naggalama Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+<link rel="icon" href="../assets/img/web/Logo-1.jpg">
+<link rel="stylesheet" href="assets/admin.css">
+</head>
+<body data-page="enquiries"><div class="admin-shell"><aside class="sidebar" id="adminSidebar"></aside><main class="main"><div class="admin-top"><h1>Contact Enquiries</h1><a class="btn btn-outline btn-sm" href="../index.html">View Public Website</a></div>
+<div class="panel"><div class="row2">
+  <div class="field"><label for="enqSearch">Search</label><input id="enqSearch" type="search" placeholder="Name, topic or message…"></div>
+  <div class="field"><label for="enqStatus">Status</label><select id="enqStatus"><option value="all">All</option><option>pending</option><option>resolved</option><option>archived</option></select></div>
+</div>
+<div class="field"><label for="enqFrom">From date</label><input id="enqFrom" type="date"></div></div>
+<div id="enqList"><p class="muted">Loading enquiries…</p></div>
+</main></div><div class="toast" id="toast"></div>
+<script src="../assets/js/firebase/config.js"></script>
+<script src="assets/admin.js"></script>
+</body>
+</html>

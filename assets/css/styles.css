@@ -102,7 +102,7 @@ p{margin:0 0 1.1em}
 .mobile-panel .btn{margin-top:1em;justify-content:center}
 
 /* ---------- hero ---------- */
-.hero{background-color:var(--deep);background-image:linear-gradient(98deg,rgba(18,43,69,.93) 0%,rgba(18,43,69,.80) 42%,rgba(18,43,69,.46) 72%,rgba(18,43,69,.64) 100%),url('../img/web/Arial-View.jpg');background-size:cover;background-position:center;overflow:hidden}
+.hero{background-color:var(--deep);background-image:linear-gradient(98deg,rgba(18,43,69,.93) 0%,rgba(18,43,69,.80) 42%,rgba(18,43,69,.46) 72%,rgba(18,43,69,.64) 100%),var(--hero-image,url('../img/web/Arial-View.jpg'));background-size:cover;background-position:center;overflow:hidden}
 .hero-in{max-width:800px;padding:96px 0 104px}
 .hero h1{color:#fff;font-size:clamp(2.4rem,4.8vw,3.8rem);margin-bottom:.45em;text-shadow:0 2px 18px rgba(10,24,40,.35)}
 .hero h1 em{font-style:normal;color:#E9CE7A}
@@ -235,6 +235,9 @@ table.data td:first-child{font-weight:700;color:var(--deep)}
 .form-note{font-size:.85rem;color:var(--grey)}
 .form-ok{display:none;background:#EDF7EE;border:1px solid #BFE3C4;color:#2C5A33;border-radius:12px;padding:1em 1.2em;font-weight:700;margin-bottom:1.2em}
 .form-ok.show{display:block}
+.form-error{display:none;background:#FDECEA;border:1px solid #F0C4C0;color:#7A1A15;border-radius:12px;padding:1em 1.2em;font-weight:700;margin-bottom:1.2em}
+.form-error.show{display:block}
+.form-trap{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
 
 /* ---------- contact rows ---------- */
 .contact-rows{display:grid;gap:1.1rem}
@@ -317,6 +320,24 @@ table.data td:first-child{font-weight:700;color:var(--deep)}
 .reveal.in{opacity:1;transform:none}
 @media (prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none;transition:none}html{scroll-behavior:auto}}
 
+/* ---------- announcement bar (backend-driven) ---------- */
+.announce-bar{background:var(--gold);color:#fff;display:flex;gap:.9em;align-items:center;justify-content:center;flex-wrap:wrap;padding:.65em 1.2em;font-size:.88rem;font-weight:700;text-align:center}
+.announce-tag{background:rgba(255,255,255,.22);padding:.25em .8em;border-radius:999px;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;font-weight:800}
+
+/* ---------- results comparison bars ---------- */
+.bars{background:#fff;border:1px solid #EDE6D4;border-radius:var(--radius);padding:2em;box-shadow:var(--shadow-sm)}
+.bar-row{display:grid;grid-template-columns:170px 1fr 90px;gap:1em;align-items:center;margin-bottom:1.1em;font-size:.92rem}
+.bar-row:last-of-type{margin-bottom:.4em}
+.bar-label{font-weight:800;color:var(--deep)}
+.bar-track{background:var(--powder);border-radius:999px;height:22px;overflow:hidden}
+.bar-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--navy),var(--deep))}
+.bar-fill.y25{background:linear-gradient(90deg,var(--gold),#D9B84A)}
+.bar-val{font-weight:800;color:var(--navy);text-align:right}
+.bars-legend{display:flex;gap:1.6em;flex-wrap:wrap;font-size:.85rem;font-weight:700;color:var(--grey);margin-bottom:1.4em}
+.bars-legend span{display:inline-flex;align-items:center;gap:.5em}
+.lg-dot{width:14px;height:14px;border-radius:4px;display:inline-block}
+@media (max-width:640px){.bar-row{grid-template-columns:110px 1fr 64px;font-size:.85rem}}
+
 /* ---------- responsive ---------- */
 @media (max-width:1440px){
   .header-in{gap:.9em}
@@ -353,7 +374,7 @@ table.data td:first-child{font-weight:700;color:var(--deep)}
   .statband .wrap{grid-template-columns:repeat(2,1fr);gap:1.4rem}
   .stat+.stat{border-left:none}
   .footer-grid{grid-template-columns:1fr;gap:2rem;padding:48px 0 32px}
-  .hero{background-image:linear-gradient(rgba(18,43,69,.88),rgba(18,43,69,.80)),url('../img/web/Arial-View.jpg');background-position:68% center}
+  .hero{background-image:linear-gradient(rgba(18,43,69,.88),rgba(18,43,69,.80)),var(--hero-image,url('../img/web/Arial-View.jpg'));background-position:68% center}
   .hero-in{padding:64px 0 72px}
   .hero-badge{padding:.85em 1.1em;margin-top:1.8em}
   .hero-badge .num{font-size:1.6rem}

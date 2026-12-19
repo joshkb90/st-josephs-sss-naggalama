@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Announcements — Naggalama Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+<link rel="icon" href="../assets/img/web/Logo-1.jpg">
+<link rel="stylesheet" href="assets/admin.css">
+</head>
+<body data-page="announcements"><div class="admin-shell"><aside class="sidebar" id="adminSidebar"></aside><main class="main"><div class="admin-top"><h1>Announcements</h1><a class="btn btn-outline btn-sm" href="../index.html">View Public Website</a></div>
+<div class="panel" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1em">
+  <p class="muted" style="margin:0">Published announcements appear in the bar under the public header while they are within their dates.</p>
+  <button class="btn btn-gold" id="newAnnBtn">+ New Announcement</button>
+</div>
+<div class="panel" id="anFormWrap" style="display:none">
+  <h2>Announcement</h2>
+  <div class="field"><label for="anTitle">Title</label><input id="anTitle" type="text"></div>
+  <div class="field"><label for="anBody">Body</label><textarea id="anBody" rows="3"></textarea></div>
+  <div class="row2">
+    <div class="field"><label for="anKind">Type</label><select id="anKind"><option value="notice">School notice</option><option value="admissions">Admissions notice</option><option value="academic">Academic announcement</option><option value="examination">Examination notice</option><option value="event">Event</option><option value="administrative">Administrative</option></select></div>
+    <div class="field"><label for="anStart">Starts (optional)</label><input id="anStart" type="datetime-local"></div>
+  </div>
+  <div class="field"><label for="anExpire">Expires (optional)</label><input id="anExpire" type="datetime-local"></div>
+  <div class="actions"><button class="btn btn-primary" id="saveAnnBtn">Save announcement</button></div>
+</div>
+<div id="annList"><p class="muted">Loading announcements…</p></div>
+</main></div><div class="toast" id="toast"></div>
+<script src="../assets/js/firebase/config.js"></script>
+<script src="assets/admin.js"></script>
+</body>
+</html>

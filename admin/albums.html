@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Albums — Naggalama Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+<link rel="icon" href="../assets/img/web/Logo-1.jpg">
+<link rel="stylesheet" href="assets/admin.css">
+</head>
+<body data-page="albums"><div class="admin-shell"><aside class="sidebar" id="adminSidebar"></aside><main class="main"><div class="admin-top"><h1>Albums</h1><a class="btn btn-outline btn-sm" href="../index.html">View Public Website</a></div>
+<div class="panel" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1em">
+  <p class="muted" style="margin:0">Albums organise published photographs on the public Gallery page.</p>
+  <button class="btn btn-gold" id="newAlbumBtn">+ New Album</button>
+</div>
+<div class="panel" id="alFormWrap" style="display:none">
+  <h2>Album</h2>
+  <div class="field"><label for="alName">Album name</label><input id="alName" type="text"></div>
+  <div class="field"><label for="alDesc">Description</label><textarea id="alDesc" rows="3"></textarea></div>
+  <div class="actions"><button class="btn btn-primary" id="saveAlbumBtn">Save album</button></div>
+</div>
+<div id="albumList"><p class="muted">Loading albums…</p></div>
+</main></div><div class="toast" id="toast"></div>
+<script src="../assets/js/firebase/config.js"></script>
+<script src="assets/admin.js"></script>
+</body>
+</html>

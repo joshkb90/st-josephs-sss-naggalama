@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Website Settings — Naggalama Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+<link rel="icon" href="../assets/img/web/Logo-1.jpg">
+<link rel="stylesheet" href="assets/admin.css">
+</head>
+<body data-page="settings"><div class="admin-shell"><aside class="sidebar" id="adminSidebar"></aside><main class="main"><div class="admin-top"><h1>Website Settings</h1><a class="btn btn-outline btn-sm" href="../index.html">View Public Website</a></div>
+<div class="notice notice-warn">Super Administrator only. Published changes flow to the public pages after you save.</div>
+<div class="panel"><h2>Contact information</h2><div class="row2">
+  <div class="field"><label for="set-phone">Telephone</label><input id="set-phone" type="tel" maxlength="40"></div>
+  <div class="field"><label for="set-email">School email</label><input id="set-email" type="email" maxlength="254"></div>
+</div><div class="row2">
+  <div class="field"><label for="set-address">Address</label><input id="set-address" type="text" maxlength="200"></div>
+  <div class="field"><label for="set-hours">Office hours</label><input id="set-hours" type="text" maxlength="120"></div>
+</div><h2>Social media links</h2><div class="row2">
+  <div class="field"><label for="set-facebook">Facebook</label><input id="set-facebook" type="url"></div>
+  <div class="field"><label for="set-x">X</label><input id="set-x" type="url"></div>
+  <div class="field"><label for="set-instagram">Instagram</label><input id="set-instagram" type="url"></div>
+  <div class="field"><label for="set-tiktok">TikTok</label><input id="set-tiktok" type="url"></div>
+  <div class="field"><label for="set-linkedin">LinkedIn</label><input id="set-linkedin" type="url"></div>
+  <div class="field"><label for="set-whatsapp">WhatsApp</label><input id="set-whatsapp" type="url"></div>
+</div><h2>Homepage</h2><div class="field"><label for="set-hero-image">Hero photograph URL or site path</label><input id="set-hero-image" type="text" placeholder="assets/img/web/Arial-View.jpg"></div>
+<div class="field"><label for="set-welcome-text">Welcome introduction</label><textarea id="set-welcome-text" rows="3" maxlength="700" placeholder="Short introduction shown in the home page banner"></textarea></div>
+<div class="field"><label for="set-life-title">School life heading</label><input id="set-life-title" type="text" maxlength="120"></div>
+<div class="field"><label for="set-life-text">School life introduction</label><textarea id="set-life-text" rows="3" maxlength="500"></textarea></div>
+<div class="field"><label>Featured photographs</label><p class="muted">Choose up to six published gallery photographs for the home page. If none are selected, the existing school photographs remain in place.</p><div id="featuredPhotoList" class="featured-photo-list"><p class="muted">Loading published photographs…</p></div></div>
+<label style="display:flex;gap:.7em;align-items:center;margin:0 0 1.5em"><input id="set-announcement" type="checkbox" style="width:auto"> Show active announcements on the public site</label>
+<h2>Footer</h2><div class="field"><label for="set-footer-text">School description</label><textarea id="set-footer-text" rows="4" maxlength="1000"></textarea></div>
+<div class="actions"><button class="btn btn-primary" id="saveSettingsBtn">Save settings</button></div></div>
+</main></div><div class="toast" id="toast"></div>
+<script src="../assets/js/firebase/config.js"></script>
+<script src="assets/admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Articles — Naggalama Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+<link rel="icon" href="../assets/img/web/Logo-1.jpg">
+<link rel="stylesheet" href="assets/admin.css">
+</head>
+<body data-page="articles"><div class="admin-shell"><aside class="sidebar" id="adminSidebar"></aside><main class="main"><div class="admin-top"><h1>Articles</h1><a class="btn btn-outline btn-sm" href="../index.html">View Public Website</a></div>
+<div class="panel" style="display:flex;gap:1em;flex-wrap:wrap;align-items:end;justify-content:space-between">
+  <div class="field" style="margin:0"><label for="artFilter">Filter by status</label>
+    <select id="artFilter"><option value="all">All statuses</option><option>draft</option><option>submitted</option><option>under_review</option><option>approved</option><option>published</option><option>archived</option></select></div>
+  <button class="btn btn-gold" id="newArticleBtn">+ New Article</button>
+</div>
+<div class="panel" id="articleFormWrap" style="display:none">
+  <h2 id="editorTitle">Article Editor</h2>
+  <div class="row2">
+    <div class="field"><label for="afTitle">Title</label><input id="afTitle" type="text"></div>
+    <div class="field"><label for="afSlug">Slug (URL)</label><input id="afSlug" type="text"></div>
+  </div>
+  <div class="row2">
+    <div class="field"><label for="afCategory">Category</label>
+      <select id="afCategory"><option>Academics &amp; Student Achievements</option><option>Sports &amp; Co-Curricular Activities</option><option>Admissions &amp; Career Guidance</option><option>Events &amp; Announcements</option><option>Religious &amp; Spiritual Growth</option><option>School Life &amp; Student Welfare</option><option>Technology &amp; Innovation</option><option>Community Engagement &amp; Partnerships</option><option>St. Joseph's Day</option><option>Uncategorized</option></select></div>
+    <div class="field"><label for="afFeat">Featured image URL</label><input id="afFeat" type="text" placeholder="/assets/img/web/... or uploaded public URL"></div>
+  </div>
+  <div class="field"><label for="afExcerpt">Excerpt (short summary for listings)</label><input id="afExcerpt" type="text"></div>
+  <div class="field"><label>Content</label>
+    <div class="toolbar">
+      <button type="button" data-cmd="formatBlock" data-val="H2">H2</button>
+      <button type="button" data-cmd="formatBlock" data-val="H3">H3</button>
+      <button type="button" data-cmd="bold"><strong>B</strong></button>
+      <button type="button" data-cmd="italic"><em>I</em></button>
+      <button type="button" data-cmd="insertUnorderedList">List</button>
+      <button type="button" data-cmd="insertOrderedList">Numbered</button>
+      <button type="button" data-cmd="link">Link</button>
+      <button type="button" data-cmd="image">Image</button>
+      <button type="button" data-cmd="removeFormat">Clear</button>
+    </div>
+    <div class="rt-editor" id="rtEditor" contenteditable="true"></div>
+  </div>
+  <div class="actions">
+    <button class="btn btn-outline" id="saveDraftBtn">Save draft</button>
+    <button class="btn btn-primary" id="submitBtn">Save &amp; submit for approval</button>
+  </div>
+  <p class="muted" style="font-size:.85rem">Workflow: Draft → Submitted → Under Review → Approved → Published. Editors/Super Admins approve and publish from the article list or Content Approvals.</p>
+</div>
+<div id="articleList"><p class="muted">Loading articles…</p></div>
+<div class="modal-bg" id="previewModal"><div class="modal">
+  <div style="display:flex;justify-content:space-between;align-items:center"><h2>Preview</h2><button class="btn btn-outline btn-sm" id="previewClose">Close</button></div>
+  <div id="previewBody"></div>
+</div></div>
+</main></div><div class="toast" id="toast"></div>
+<script src="../assets/js/firebase/config.js"></script>
+<script src="assets/admin.js"></script>
+</body>
+</html>

@@ -4,3 +4,19 @@ Desktop.ini
 .DS_Store
 # Logs
 *.log
+# Secrets (never commit) — assets/js/config.js holds only the publishable anon key
+supabase/.env
+.env
+.env.local
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+node_modules/
+.firebase/
+.wrangler/
+backups/
+assets/js/firebase/config.local.js
+.cloud-attachments/
+.tmp-portal-audit/

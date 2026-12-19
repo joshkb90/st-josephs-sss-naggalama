@@ -1,0 +1,918 @@
+/* Naggalama Admin Portal controller — Firebase Authentication + Cloud Firestore.
+   Permissions are enforced by Firestore Security Rules and the Cloudflare
+   Worker; the interface only hides actions the signed-in role cannot use.
+   Public self-registration is intentionally not offered. */
+(function () {
+  "use strict";
+  var page = document.body.getAttribute("data-page") || "";
+  var $ = function (id) { return document.getElementById(id); };
+  var profile = null;
+  var user = null;
+  var fs = null, authApi = null, cloudApi = null, backendApi = null, firebaseApp = null;
+  var ADMIN_PAGES = ["staff", "settings", "activity", "enquiries", "approvals"];
+
+  var esc = function (s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  };
+  function toDate(value) {
+    if (!value) return null;
+    if (typeof value.toDate === "function") return value.toDate();
+    if (typeof value.seconds === "number") return new Date(value.seconds * 1000);
+    if (value instanceof Date) return value;
+    var d = new Date(value);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  var fmtDate = function (value) {
+    var d = toDate(value);
+    return d ? d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—";
+  };
+  function millis(value) { var d = toDate(value); return d ? d.getTime() : 0; }
+  function sanitizeArticle(html) {
+    var tpl = document.createElement("template");
+    tpl.innerHTML = html || "";
+    var allowed = { p: 1, br: 1, h2: 1, h3: 1, h4: 1, strong: 1, b: 1, em: 1, i: 1, u: 1, ul: 1, ol: 1, li: 1, blockquote: 1, a: 1, img: 1, figure: 1, figcaption: 1, hr: 1, table: 1, thead: 1, tbody: 1, tr: 1, th: 1, td: 1, sub: 1, sup: 1, code: 1, pre: 1 };
+    var blocked = { script: 1, style: 1, iframe: 1, object: 1, embed: 1, form: 1, input: 1, button: 1, textarea: 1, select: 1, svg: 1, math: 1, template: 1, link: 1, meta: 1 };
+    function safeUrl(value, image) {
+      var s = String(value || "").trim();
+      if (!s || /[\\\u0000-\u001f]/.test(s) || /^\/\//.test(s)) return false;
+      if (/^(https?):/i.test(s)) return /^https:/i.test(s) || (!image && /^http:/i.test(s));
+      if (/^(mailto:|tel:)/i.test(s)) return !image;
+      return !/^[a-z][a-z0-9+.-]*:/i.test(s) && !/^\\/.test(s);
+    }
+    function clean(parent) {
+      Array.prototype.slice.call(parent.childNodes).forEach(function (n) {
+        if (n.nodeType === 8) { n.remove(); return; }
+        if (n.nodeType !== 1) return;
+        var tag = n.tagName.toLowerCase();
+        if (blocked[tag]) { n.remove(); return; }
+        clean(n);
+        if (!allowed[tag]) { while (n.firstChild) n.parentNode.insertBefore(n.firstChild, n); n.remove(); return; }
+        Array.prototype.slice.call(n.attributes).forEach(function (a) {
+          var name = a.name.toLowerCase();
+          var keep = (tag === "a" && (name === "href" || name === "target" || name === "title")) ||
+            (tag === "img" && (name === "src" || name === "alt" || name === "title" || name === "width" || name === "height")) ||
+            ((tag === "td" || tag === "th") && (name === "colspan" || name === "rowspan"));
+          if (!keep || (name === "href" && !safeUrl(a.value, false)) || (name === "src" && !safeUrl(a.value, true))) n.removeAttribute(a.name);
+        });
+        if (tag === "img") n.setAttribute("loading", "lazy");
+        if (tag === "a" && n.getAttribute("target") === "_blank") n.setAttribute("rel", "noopener noreferrer");
+      });
+    }
+    clean(tpl.content);
+    return tpl.innerHTML;
+  }
+  function toast(msg, err) {
+    var t = $("toast"); if (!t) return;
+    t.textContent = msg; t.className = "toast show" + (err ? " err" : "");
+    setTimeout(function () { t.classList.remove("show"); }, 4200);
+  }
+  function notice(msg, kind) {
+    var n = document.createElement("div");
+    n.className = "notice notice-" + (kind || "warn");
+    n.textContent = msg;
+    var top = document.querySelector(".admin-top");
+    var card = document.querySelector(".login-card");
+    if (top) top.parentNode.insertBefore(n, top.nextSibling);
+    else if (card) card.insertBefore(n, card.querySelector("form") || null);
+    else document.body.insertBefore(n, document.body.firstChild);
+  }
+  function roleLabel(r) { return { admin: "Administrator", teacher: "Teacher" }[r] || r || ""; }
+  function isAdmin() { return profile && profile.role === "admin"; }
+  function slugify(s) {
+    return String(s || "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "article";
+  }
+  function statusChip(st) {
+    var cls = st === "published" ? "green" : (st === "draft" ? "" : (st === "archived" || st === "rejected" ? "red" : "gold"));
+    return '<span class="chip ' + cls + '">' + esc(st) + "</span>";
+  }
+  function log(action, entity, entityId, details) {
+    if (!fs) return;
+    fs.writeAuditLog(action, entity || "", entityId || "", details || {});
+  }
+
+  var NAV_GROUPS = [
+    { label: "Overview", items: [
+      ["index.html", "Dashboard", "dashboard", "dash"],
+      ["notifications.html", "Notifications", "notifications", "notifications"]
+    ] },
+    { label: "Content", items: [
+      ["articles.html", "Articles", "articles", "articles"],
+      ["gallery.html", "Gallery", "gallery", "gallery"],
+      ["albums.html", "Albums", "albums", "albums"],
+      ["announcements.html", "Announcements", "announcements", "announce"]
+    ] },
+    { label: "Administration", adminOnly: true, items: [
+      ["approvals.html", "Content Approvals", "approvals", "approve"],
+      ["enquiries.html", "Contact Enquiries", "enquiries", "mail"],
+      ["staff.html", "Staff Management", "staff", "staff"],
+      ["activity.html", "Activity Logs", "activity", "log"],
+      ["settings.html", "Website Settings", "settings", "gear"]
+    ] },
+    { label: "Account", items: [
+      ["profile.html", "My Profile", "profile", "user"],
+      ["../index.html", "View Public Website", "public", "public"]
+    ] }
+  ];
+  var ICON = {
+    dash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>',
+    articles: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>',
+    gallery: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>',
+    albums: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>',
+    announce: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>',
+    approve: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+    mail: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg>',
+    staff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+    log: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
+    gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.2 4.2l2.8 2.8M17 17l2.8 2.8M1 12h4M19 12h4M4.2 19.8l2.8-2.8M17 7l2.8-2.8"/></svg>',
+    user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+    notifications: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>',
+    public: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
+    menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>',
+    logout: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>'
+  };
+  function isMobileNav() { return !!(window.matchMedia && window.matchMedia("(max-width:960px)").matches); }
+  function setSidebarOpen(open, restoreFocus) {
+    var side = $("adminSidebar"), overlay = $("adminNavOverlay"), toggle = $("adminMenuToggle");
+    if (!side) return;
+    var visible = !!open && isMobileNav();
+    side.classList.toggle("open", visible);
+    document.body.classList.toggle("admin-nav-open", visible);
+    if (overlay) overlay.classList.toggle("open", visible);
+    if (toggle) {
+      toggle.setAttribute("aria-expanded", visible ? "true" : "false");
+      toggle.setAttribute("aria-label", visible ? "Close navigation menu" : "Open navigation menu");
+      if (restoreFocus && visible === false) toggle.focus();
+    }
+  }
+  var drawerBound = false;
+  function ensureDrawerControls() {
+    if (!$("adminMenuToggle")) {
+      var top = document.querySelector(".admin-top");
+      if (top) {
+        var btn = document.createElement("button");
+        btn.type = "button"; btn.id = "adminMenuToggle"; btn.className = "admin-menu-toggle";
+        btn.setAttribute("aria-controls", "adminSidebar");
+        btn.setAttribute("aria-expanded", "false");
+        btn.setAttribute("aria-label", "Open navigation menu");
+        btn.innerHTML = ICON.menu;
+        top.insertBefore(btn, top.firstChild);
+      }
+    }
+    if (!$("adminNavOverlay")) {
+      var ov = document.createElement("div");
+      ov.id = "adminNavOverlay"; ov.className = "admin-overlay";
+      document.body.appendChild(ov);
+    }
+    if (!drawerBound) {
+      drawerBound = true;
+      var toggle = $("adminMenuToggle");
+      if (toggle) toggle.addEventListener("click", function () {
+        var side = $("adminSidebar");
+        setSidebarOpen(!(side && side.classList.contains("open")));
+      });
+      var overlay = $("adminNavOverlay");
+      if (overlay) overlay.addEventListener("click", function () { setSidebarOpen(false, true); });
+      document.addEventListener("keydown", function (e) {
+        var side = $("adminSidebar");
+        if (e.key === "Escape" && side && side.classList.contains("open")) setSidebarOpen(false, true);
+      });
+      window.addEventListener("resize", function () { if (!isMobileNav()) setSidebarOpen(false); });
+    }
+  }
+  function renderSidebar() {
+    var side = $("adminSidebar"); if (!side) return;
+    var admin = isAdmin();
+    var navHtml = NAV_GROUPS.map(function (group) {
+      if (group.adminOnly && !admin) return "";
+      var links = group.items.map(function (n) {
+        var active = page === n[2];
+        return '<a href="' + n[0] + '"' + (active ? ' class="active" aria-current="page"' : "") + ">" + (ICON[n[3]] || "") + "<span>" + n[1] + "</span>" +
+          (n[2] === "notifications" ? '<span id="noticeCount" class="side-badge" style="display:none"></span>' : "") + "</a>";
+      }).join("");
+      if (!links) return "";
+      return '<div class="side-group-label">' + group.label +
+        (group.adminOnly ? ' <span class="side-admin-tag">Admin only</span>' : "") + "</div>" + links;
+    }).join("");
+    var displayName = profile ? (profile.display_name || profile.email) : "";
+    var email = profile ? (profile.email || "") : "";
+    var avatar = displayName ? displayName.trim().charAt(0).toUpperCase() : "S";
+    side.innerHTML =
+      '<div class="brandbox"><img src="../assets/img/web/Logo-1.jpg" alt="St. Joseph\'s SSS Naggalama crest"><div><div class="bname">St. Joseph&rsquo;s SSS Naggalama</div><div class="brole">Staff Portal &middot; ' +
+      esc(roleLabel(profile ? profile.role : "")) + '</div></div></div>' +
+      '<div class="sidebar-scroll"><nav class="side-nav" aria-label="Staff portal navigation">' + navHtml + '</nav></div>' +
+      '<div class="side-foot"><div class="side-user"><span class="side-user-avatar" aria-hidden="true">' + esc(avatar) + '</span><span class="side-user-text"><span class="side-user-name">' + esc(displayName) + '</span><span class="side-user-role">' + esc(email) + '</span></span></div><button class="side-logout" id="logoutBtn" type="button">' + ICON.logout + 'Log out</button></div>';
+    ensureDrawerControls();
+    setSidebarOpen(false);
+    side.querySelectorAll(".side-nav a").forEach(function (link) {
+      link.addEventListener("click", function () { setSidebarOpen(false); });
+    });
+    var lo = $("logoutBtn");
+    if (lo) lo.addEventListener("click", function () {
+      lo.disabled = true;
+      authApi.signOut().then(function () { window.location.href = "login.html"; })
+        .catch(function (e) { toast((e && e.message) || "Could not sign out. Please try again.", true); lo.disabled = false; });
+    });
+    if (fs) fs.listOwnNotifications(100).then(function (items) {
+      var badge = $("noticeCount");
+      var unread = items.filter(function (n) { return !n.read_at; }).length;
+      if (badge && unread) { badge.textContent = unread > 99 ? "99+" : String(unread); badge.style.display = ""; }
+    }).catch(function () {});
+  }
+
+  var controllers = {
+    dashboard: function () {
+      function countBy(items, predicate) { return (items || []).filter(predicate).length; }
+      Promise.all([
+        fs.listStaffRecords("articles").catch(function () { return []; }),
+        fs.listStaffRecords("gallery").catch(function () { return []; }),
+        fs.listStaffRecords("galleryAlbums").catch(function () { return []; }),
+        isAdmin() ? fs.listTeachers().catch(function () { return []; }) : Promise.resolve(null),
+        isAdmin() ? fs.listEnquiries().catch(function () { return []; }) : Promise.resolve(null)
+      ]).then(function (res) {
+        var articles = res[0], gallery = res[1], albums = res[2], teachers = res[3], enquiries = res[4];
+        $("statPublished").textContent = countBy(articles, function (a) { return a.status === "published"; });
+        $("statDrafts").textContent = countBy(articles, function (a) { return a.status === "draft"; });
+        $("statPending").textContent = countBy(articles, function (a) { return ["submitted", "under_review"].indexOf(a.status) >= 0; })
+          + countBy(gallery, function (p) { return p.status === "submitted"; });
+        $("statPhotos").textContent = gallery.length;
+        $("statAlbums").textContent = albums.length;
+        $("statStaff").textContent = teachers ? countBy(teachers, function (t) { return t.is_active === true; }) : "—";
+        $("statEnquiries").textContent = enquiries ? countBy(enquiries, function (e) { return e.status === "pending"; }) : "—";
+      });
+      if (isAdmin()) {
+        fs.listAuditLogs(8).then(function (items) {
+          $("recentActivity").innerHTML = items.length
+            ? "<ul>" + items.map(function (x) { return "<li><strong>" + esc(x.action) + "</strong> · " + esc(x.actor_uid || "system") + " · " + fmtDate(x.created_at) + "</li>"; }).join("") + "</ul>"
+            : "<p class='muted'>No activity yet.</p>";
+        }).catch(function () { $("recentActivity").innerHTML = "<p class='muted'>Activity could not be loaded.</p>"; });
+      } else {
+        $("recentActivity").innerHTML = "<p class='muted'>Administrators only.</p>";
+      }
+      fs.listStaffRecords("announcements").then(function (items) {
+        items = items.sort(function (a, b) { return millis(b.created_at) - millis(a.created_at); }).slice(0, 5);
+        $("recentAnnounce").innerHTML = items.length
+          ? "<ul>" + items.map(function (x) { return "<li>" + esc(x.title) + " " + statusChip(x.is_published ? "published" : "draft") + "</li>"; }).join("") + "</ul>"
+          : "<p class='muted'>No announcements yet.</p>";
+      }).catch(function () { $("recentAnnounce").innerHTML = "<p class='muted'>Announcements could not be loaded.</p>"; });
+      fs.listOwnNotifications(5).then(function (items) {
+        $("recentNotifications").innerHTML = items.length
+          ? "<ul>" + items.map(function (n) { return "<li>" + esc(n.message || "Notification") + " · " + fmtDate(n.created_at) + (n.read_at ? "" : " <strong>(new)</strong>") + "</li>"; }).join("") + "</ul>"
+          : "<p class='muted'>No notifications yet.</p>";
+      }).catch(function () { $("recentNotifications").innerHTML = "<p class='muted'>Notifications could not be loaded.</p>"; });
+    },
+
+    articles: function () {
+      var listEl = $("articleList"), formEl = $("articleFormWrap"), statusFilter = "all";
+      var editingId = null, cached = [];
+      function load() {
+        fs.listStaffRecords("articles").then(function (rows) {
+          cached = rows.sort(function (a, b) { return millis(b.updated_at || b.created_at) - millis(a.updated_at || a.created_at); });
+          var shown = statusFilter === "all" ? cached : cached.filter(function (a) { return a.status === statusFilter; });
+          if (!shown.length) { listEl.innerHTML = '<div class="empty">No articles in this view yet.</div>'; return; }
+          listEl.innerHTML = shown.map(function (a) {
+            var own = a.author_id === user.uid;
+            var canEdit = isAdmin() || (own && ["draft", "submitted", "changes_requested", "rejected"].indexOf(a.status) >= 0);
+            var canSubmit = own && ["draft", "changes_requested", "rejected"].indexOf(a.status) >= 0;
+            var canDelete = isAdmin() || (own && ["draft", "rejected", "archived"].indexOf(a.status) >= 0);
+            return '<div class="panel" style="display:flex;gap:1em;align-items:flex-start;flex-wrap:wrap;justify-content:space-between">' +
+              '<div style="min-width:220px;flex:1"><strong>' + esc(a.title) + "</strong> " + statusChip(a.status) +
+              '<div style="font-size:.85rem;color:var(--grey)">' + esc(a.category || "") + " · " + esc(a.slug || "") + " · " + fmtDate(a.updated_at) + "</div></div>" +
+              '<div class="actions" style="margin-top:0">' +
+              '<button class="btn btn-outline btn-sm" data-act="preview" data-id="' + a.id + '">Preview</button>' +
+              (canEdit ? '<button class="btn btn-outline btn-sm" data-act="edit" data-id="' + a.id + '">Edit</button>' : "") +
+              (canSubmit ? '<button class="btn btn-primary btn-sm" data-act="submit" data-id="' + a.id + '">Submit for approval</button>' : "") +
+              (isAdmin() && ["submitted", "under_review"].indexOf(a.status) >= 0 ? '<button class="btn btn-gold btn-sm" data-act="approve" data-id="' + a.id + '">Approve</button>' : "") +
+              (isAdmin() && a.status === "approved" ? '<button class="btn btn-primary btn-sm" data-act="publish" data-id="' + a.id + '">Publish</button>' : "") +
+              (isAdmin() && a.status === "published" ? '<button class="btn btn-outline btn-sm" data-act="unpublish" data-id="' + a.id + '">Unpublish</button>' : "") +
+              (isAdmin() && a.status !== "archived" ? '<button class="btn btn-outline btn-sm" data-act="archive" data-id="' + a.id + '">Archive</button>' : (isAdmin() ? '<button class="btn btn-outline btn-sm" data-act="restore" data-id="' + a.id + '">Restore</button>' : "")) +
+              (canDelete ? '<button class="btn btn-danger btn-sm" data-act="delete" data-id="' + a.id + '">Delete</button>' : "") +
+              "</div></div>";
+          }).join("");
+          listEl.querySelectorAll("button[data-act]").forEach(function (b) {
+            b.addEventListener("click", function () { act(b.getAttribute("data-act"), b.getAttribute("data-id")); });
+          });
+        }).catch(function (e) { toast(e.message || "Articles could not be loaded.", true); });
+      }
+      function act(action, id) {
+        if (action === "edit") return openEditor(id);
+        if (action === "preview") return preview(id);
+        if (action === "delete" && !confirm("Delete this article permanently? This cannot be undone.")) return;
+        var run;
+        if (action === "submit") run = fs.submitArticle(id).then(function () { return fs.writeAuditLog("article_submit", "article", id, {}); });
+        else if (action === "delete") run = fs.deleteArticle(id).then(function () { return fs.writeAuditLog("article_delete", "article", id, {}); });
+        else if (action === "approve") run = fs.moderateArticle(id, "approve").then(function () { return fs.writeAuditLog("article_approve", "article", id, {}); });
+        else if (action === "publish") run = fs.moderateArticle(id, "publish").then(function () { return fs.writeAuditLog("article_publish", "article", id, {}); });
+        else if (action === "unpublish") run = fs.moderateArticle(id, "unpublish").then(function () { return fs.writeAuditLog("article_unpublish", "article", id, {}); });
+        else if (action === "archive") run = fs.moderateArticle(id, "archive").then(function () { return fs.writeAuditLog("article_archive", "article", id, {}); });
+        else if (action === "restore") run = fs.moderateArticle(id, "restore").then(function () { return fs.writeAuditLog("article_restore", "article", id, {}); });
+        if (!run) return;
+        run.then(function () { toast("Article updated."); load(); })
+          .catch(function (e) { toast(e.message || "The article could not be updated.", true); });
+      }
+      function preview(id) {
+        var article = cached.find(function (a) { return a.id === id; });
+        if (!article) return toast("Article not found. Reload the list.", true);
+        $("previewBody").innerHTML = "<h2>" + esc(article.title) + '</h2><div class="article-body">' + sanitizeArticle(article.content || "") + "</div>";
+        $("previewModal").classList.add("open");
+      }
+      $("previewClose").addEventListener("click", function () { $("previewModal").classList.remove("open"); });
+      function openEditor(id) {
+        editingId = id || null;
+        formEl.style.display = "";
+        var ed = $("rtEditor");
+        if (!id) {
+          $("afTitle").value = ""; $("afSlug").value = ""; $("afExcerpt").value = ""; $("afFeat").value = ""; ed.innerHTML = "";
+          formEl.scrollIntoView({ behavior: "smooth", block: "start" });
+          return;
+        }
+        var article = cached.find(function (a) { return a.id === id; });
+        if (!article) return toast("Article not found. Reload the list.", true);
+        $("afTitle").value = article.title || ""; $("afSlug").value = article.slug || "";
+        $("afCategory").value = article.category || "Uncategorized"; $("afExcerpt").value = article.excerpt || "";
+        $("afFeat").value = article.featured_image_url || ""; ed.innerHTML = sanitizeArticle(article.content || "");
+        formEl.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      $("newArticleBtn").addEventListener("click", function () { openEditor(null); });
+      $("afTitle").addEventListener("input", function () { if (!editingId) $("afSlug").value = slugify(this.value); });
+      document.querySelectorAll(".toolbar button[data-cmd]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var cmd = b.getAttribute("data-cmd");
+          if (cmd === "link") {
+            var u = prompt("Link URL (https://, mailto:, or a site path):");
+            if (u && /^(https:\/\/|mailto:|tel:|\/?assets\/|\.\.?\/|#)/i.test(u.trim())) document.execCommand("createLink", false, u.trim());
+            else if (u) toast("Use a secure web link or a site path.", true);
+          } else if (cmd === "image") {
+            var iu = prompt("Image URL (use a published gallery image or a site image path):");
+            if (iu && /^(https:\/\/|\/?assets\/|\.\.?\/)/i.test(iu.trim())) document.execCommand("insertImage", false, iu.trim());
+            else if (iu) toast("Use a secure image URL or a site image path.", true);
+          } else if (cmd === "formatBlock") document.execCommand(cmd, false, b.getAttribute("data-val"));
+          else document.execCommand(cmd, false, null);
+          $("rtEditor").focus();
+        });
+      });
+      $("artFilter").addEventListener("change", function () { statusFilter = this.value; load(); });
+      function save(submitAfter) {
+        var title = $("afTitle").value.trim();
+        if (!title) return toast("Title is required.", true);
+        var payload = {
+          title: title, slug: slugify($("afSlug").value || title),
+          category: $("afCategory").value || "Uncategorized", excerpt: $("afExcerpt").value.trim(),
+          featured_image_url: $("afFeat").value.trim(), content: $("rtEditor").innerHTML || "<p></p>"
+        };
+        if (payload.content.replace(/<[^>]*>/g, "").trim().length === 0) return toast("Write some article content before saving.", true);
+        fs.saveArticle(payload, editingId).then(function (saved) {
+          var id = editingId || saved.id;
+          return fs.addArticleRevision(id, payload).catch(function () {}).then(function () {
+            return submitAfter ? fs.submitArticle(id) : null;
+          }).then(function () {
+            log(submitAfter ? "article_submit" : "article_save", "article", id, {});
+            toast(submitAfter ? "Saved and submitted for approval." : "Article saved.");
+            formEl.style.display = "none"; editingId = null; load();
+          });
+        }).catch(function (e) { toast(e.message || "The article could not be saved.", true); });
+      }
+      $("saveDraftBtn").addEventListener("click", function () { save(false); });
+      $("submitBtn").addEventListener("click", function () { save(true); });
+      load();
+    },
+
+    approvals: function () {
+      function load() {
+        Promise.all([
+          fs.listStaffRecords("articles").catch(function () { return []; }),
+          fs.listStaffRecords("gallery").catch(function () { return []; })
+        ]).then(function (res) {
+          var arts = res[0].filter(function (a) { return ["submitted", "under_review"].indexOf(a.status) >= 0; })
+            .sort(function (a, b) { return millis(a.updated_at) - millis(b.updated_at); });
+          var pics = res[1].filter(function (p) { return p.status === "submitted"; })
+            .sort(function (a, b) { return millis(a.created_at) - millis(b.created_at); });
+          var html = "";
+          if (!arts.length && !pics.length) html = '<div class="empty">Nothing is waiting for review.</div>';
+          arts.forEach(function (a) {
+            html += '<div class="panel"><strong>' + esc(a.title) + "</strong> " + statusChip(a.status) +
+              '<div style="font-size:.85rem;color:var(--grey);margin:.4em 0 1em">' + esc(a.category || "") + " · updated " + fmtDate(a.updated_at) + "</div>" +
+              '<div style="display:flex;gap:.5em;flex-wrap:wrap"><input type="text" placeholder="Reviewer note (optional)" id="note-' + a.id + '" style="flex:1;min-width:200px;border:1.5px solid var(--sky);border-radius:10px;padding:.55em .9em">' +
+              (a.status === "submitted" ? '<button class="btn btn-outline btn-sm" data-kind="article" data-act="under_review" data-id="' + a.id + '">Start review</button>' : "") +
+              '<button class="btn btn-gold btn-sm" data-kind="article" data-act="approve" data-id="' + a.id + '">Approve</button>' +
+              '<button class="btn btn-primary btn-sm" data-kind="article" data-act="publish" data-id="' + a.id + '">Approve &amp; publish</button>' +
+              '<button class="btn btn-outline btn-sm" data-kind="article" data-act="changes_requested" data-id="' + a.id + '">Request changes</button>' +
+              '<button class="btn btn-danger btn-sm" data-kind="article" data-act="rejected" data-id="' + a.id + '">Reject</button></div></div>';
+          });
+          pics.forEach(function (p) {
+            html += '<div class="panel"><strong>Photo: ' + esc(p.caption || p.title || "Untitled") + "</strong> " + statusChip(p.status) +
+              '<div style="margin:.6em 0"><img data-preview-id="' + p.id + '" style="max-height:160px;max-width:100%;border-radius:10px" alt="' + esc(p.caption || p.title || "Submitted photograph") + '"></div>' +
+              '<div style="display:flex;gap:.5em;flex-wrap:wrap"><input type="text" placeholder="Reviewer note (optional)" id="note-' + p.id + '" style="flex:1;min-width:200px;border:1.5px solid var(--sky);border-radius:10px;padding:.55em .9em">' +
+              '<button class="btn btn-gold btn-sm" data-kind="photo" data-act="approve" data-id="' + p.id + '">Approve</button>' +
+              '<button class="btn btn-outline btn-sm" data-kind="photo" data-act="changes_requested" data-id="' + p.id + '">Request changes</button>' +
+              '<button class="btn btn-danger btn-sm" data-kind="photo" data-act="rejected" data-id="' + p.id + '">Reject</button></div></div>';
+          });
+          $("approvalList").innerHTML = html;
+          $("approvalList").querySelectorAll("button[data-act]").forEach(function (b) {
+            b.addEventListener("click", function () { review(b.getAttribute("data-kind"), b.getAttribute("data-act"), b.getAttribute("data-id")); });
+          });
+          pics.forEach(function (p) {
+            cloudApi.previewImageObjectUrl(p.id).then(function (url) {
+              var img = $("approvalList").querySelector('[data-preview-id="' + p.id + '"]');
+              if (img && url) img.src = url;
+            }).catch(function () {});
+          });
+        });
+        fs.listRecentApprovalComments(15).then(function (items) {
+          $("myActivity").innerHTML = items.length
+            ? "<ul>" + items.map(function (c) { return "<li><strong>" + esc(c.action) + "</strong> · " + fmtDate(c.created_at) + (c.note ? " — “" + esc(c.note) + "”" : "") + "</li>"; }).join("") + "</ul>"
+            : "<p class='muted'>No review activity yet.</p>";
+        }).catch(function () { $("myActivity").innerHTML = "<p class='muted'>Review activity could not be loaded.</p>"; });
+      }
+      function review(kind, action, id) {
+        var noteEl = $("note-" + id);
+        var note = noteEl ? noteEl.value.trim() : "";
+        var run;
+        if (kind === "article") {
+          if (action === "publish") {
+            run = fs.moderateArticle(id, "approve", note).then(function () { return fs.moderateArticle(id, "publish", note); });
+          } else if (action === "approve") run = fs.moderateArticle(id, "approve", note);
+          else if (action === "rejected") run = fs.moderateArticle(id, "reject", note);
+          else if (action === "changes_requested") run = fs.moderateArticle(id, "request_changes", note);
+          else if (action === "under_review") run = fs.moderateArticle(id, "under_review", note);
+        } else {
+          if (action === "approve") run = fs.reviewGalleryRecord(id, "approve", note);
+          else if (action === "rejected") run = fs.reviewGalleryRecord(id, "reject", note);
+          else if (action === "changes_requested") run = fs.reviewGalleryRecord(id, "request_changes", note);
+          else if (action === "under_review") run = fs.reviewGalleryRecord(id, "under_review", note);
+        }
+        if (!run) return;
+        run.then(function () {
+          log("review_" + action, kind, id, {});
+          toast("Recorded: " + action.replace(/_/g, " ") + ".");
+          load();
+        }).catch(function (e) { toast(e.message || "The review could not be saved.", true); });
+      }
+      load();
+    },
+
+    gallery: function () {
+      if (!window.NaggalamaGalleryAdmin) return toast("Gallery tools could not be loaded. Refresh the page and try again.", true);
+      window.NaggalamaGalleryAdmin.init({
+        user: user, profile: profile, toast: toast, esc: esc, log: log,
+        listGallery: function () { return fs.listStaffRecords("gallery"); },
+        listAlbums: function () { return fs.listStaffRecords("galleryAlbums"); },
+        saveGalleryRecord: fs.saveGalleryRecord,
+        submitGalleryRecord: fs.submitGalleryRecord,
+        reviewGalleryRecord: fs.reviewGalleryRecord,
+        publishGalleryRecord: fs.publishGalleryRecord,
+        setGalleryStatus: fs.setGalleryStatus,
+        setGallerySortOrder: fs.setGallerySortOrder,
+        uploadSchoolImage: cloudApi.uploadSchoolImage,
+        deleteSchoolImage: cloudApi.deleteSchoolImage,
+        replaceSchoolImage: cloudApi.replaceSchoolImage,
+        cleanupSchoolImages: cloudApi.cleanupSchoolImages,
+        previewImageObjectUrl: cloudApi.previewImageObjectUrl,
+        imageDeliveryUrl: cloudApi.imageDeliveryUrl
+      });
+    },
+
+    notifications: function () {
+      function load() {
+        fs.listOwnNotifications(100).then(function (rows) {
+          $("notificationList").innerHTML = rows.length ? rows.map(function (n) {
+            var href = typeof n.href === "string" && /^(https:\/\/|\/(?!\/)|[a-z0-9_-]+\.html)/i.test(n.href) ? n.href : "";
+            return '<div class="panel" style="display:flex;gap:1em;justify-content:space-between;align-items:center;flex-wrap:wrap">' +
+              '<div><strong>' + esc(n.message || "Notification") + '</strong><div style="color:var(--grey);font-size:.85rem">' + fmtDate(n.created_at) + (n.read_at ? " · Read" : " · New") + "</div></div>" +
+              '<div class="actions" style="margin:0">' + (href ? '<a class="btn btn-outline btn-sm" href="' + esc(href) + '">Open</a>' : "") +
+              (!n.read_at ? '<button class="btn btn-primary btn-sm" data-id="' + n.id + '">Mark read</button>' : "") + "</div></div>";
+          }).join("") : '<div class="empty">You have no notifications.</div>';
+          $("notificationList").querySelectorAll("button[data-id]").forEach(function (b) {
+            b.addEventListener("click", function () {
+              fs.markNotificationRead(b.dataset.id).then(load).catch(function (e) { toast(e.message || "The notification could not be updated.", true); });
+            });
+          });
+        }).catch(function (e) { toast(e.message || "Notifications could not be loaded.", true); });
+      }
+      load();
+    },
+
+    albums: function () {
+      var editing = null, cachedAlbums = [];
+      function load() {
+        fs.listStaffRecords("galleryAlbums").then(function (rows) {
+          cachedAlbums = rows.sort(function (a, b) { return (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0); });
+          $("albumList").innerHTML = cachedAlbums.length ? cachedAlbums.map(function (a) {
+            var own = a.created_by === user.uid;
+            var canEdit = isAdmin() || (own && !a.is_published);
+            var canDelete = isAdmin() || (own && !a.is_published);
+            return '<div class="panel" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:1em"><div><strong>' + esc(a.name) + "</strong> " +
+              statusChip(a.is_published ? "published" : "draft") +
+              '<div style="font-size:.85rem;color:var(--grey)">' + esc(a.description || "") + "</div></div>" +
+              '<div class="actions" style="margin-top:0">' + (canEdit ? '<button class="btn btn-outline btn-sm" data-act="edit" data-id="' + a.id + '">Edit</button>' : "") +
+              (isAdmin() ? '<button class="btn btn-gold btn-sm" data-act="toggle" data-id="' + a.id + '">' + (a.is_published ? "Unpublish" : "Publish") + "</button>" : "") +
+              (canDelete ? '<button class="btn btn-danger btn-sm" data-act="delete" data-id="' + a.id + '">Delete</button>' : "") + "</div></div>";
+          }).join("") : '<div class="empty">No albums yet.</div>';
+          $("albumList").querySelectorAll("button[data-act]").forEach(function (b) {
+            b.addEventListener("click", function () { act(b.getAttribute("data-act"), b.getAttribute("data-id")); });
+          });
+        }).catch(function (e) { toast(e.message || "Albums could not be loaded.", true); });
+      }
+      function act(action, id) {
+        if (action === "edit") {
+          var album = cachedAlbums.find(function (a) { return a.id === id; });
+          if (!album) return toast("Album not found. Reload the list.", true);
+          editing = id; $("alName").value = album.name || ""; $("alDesc").value = album.description || ""; $("alFormWrap").style.display = "";
+          return;
+        }
+        if (action === "delete" && !confirm("Delete this album? Photos in it will stay in the gallery unfiled.")) return;
+        if (action === "toggle") {
+          var current = cachedAlbums.find(function (a) { return a.id === id; });
+          if (!current) return;
+          fs.setGalleryAlbumPublished(id, !current.is_published).then(function () {
+            log("album_toggle", "album", id, {}); toast("Album updated."); load();
+          }).catch(function (e) { toast(e.message || "The album could not be updated.", true); });
+          return;
+        }
+        fs.deleteGalleryAlbum(id).then(function () { log("delete_album", "album", id, {}); toast("Album deleted."); load(); })
+          .catch(function (e) { toast(e.message || "The album could not be deleted.", true); });
+      }
+      $("newAlbumBtn").addEventListener("click", function () { editing = null; $("alName").value = ""; $("alDesc").value = ""; $("alFormWrap").style.display = ""; });
+      $("saveAlbumBtn").addEventListener("click", function () {
+        var name = $("alName").value.trim(); if (!name) return toast("Name is required.", true);
+        var payload = { name: name, description: $("alDesc").value.trim(), slug: slugify(name) };
+        var run = editing ? fs.updateGalleryAlbum(editing, payload) : fs.createGalleryAlbum(payload);
+        run.then(function () { toast("Album saved."); $("alFormWrap").style.display = "none"; load(); })
+          .catch(function (e) { toast(e.message || "The album could not be saved.", true); });
+      });
+      load();
+    },
+
+    announcements: function () {
+      var editing = null, cached = [];
+      function load() {
+        fs.listStaffRecords("announcements").then(function (rows) {
+          cached = rows.sort(function (a, b) { return millis(b.created_at) - millis(a.created_at); });
+          $("annList").innerHTML = cached.length ? cached.map(function (a) {
+            var own = a.created_by === user.uid;
+            var canEdit = isAdmin() || (own && !a.is_published);
+            var canDelete = isAdmin() || (own && !a.is_published);
+            return '<div class="panel" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:1em"><div><strong>' + esc(a.title) + "</strong> " +
+              '<span class="chip">' + esc(a.kind || "notice") + "</span> " + statusChip(a.is_published ? "published" : "draft") +
+              '<div style="font-size:.85rem;color:var(--grey)">' + esc(a.body || "") + "</div></div>" +
+              '<div class="actions" style="margin-top:0">' + (canEdit ? '<button class="btn btn-outline btn-sm" data-act="edit" data-id="' + a.id + '">Edit</button>' : "") +
+              (isAdmin() ? '<button class="btn btn-gold btn-sm" data-act="toggle" data-id="' + a.id + '">' + (a.is_published ? "Unpublish" : "Publish") + "</button>" : "") +
+              (canDelete ? '<button class="btn btn-danger btn-sm" data-act="delete" data-id="' + a.id + '">Delete</button>' : "") + "</div></div>";
+          }).join("") : '<div class="empty">No announcements yet.</div>';
+          $("annList").querySelectorAll("button[data-act]").forEach(function (b) {
+            b.addEventListener("click", function () { act(b.getAttribute("data-act"), b.getAttribute("data-id")); });
+          });
+        }).catch(function (e) { toast(e.message || "Announcements could not be loaded.", true); });
+      }
+      function act(action, id) {
+        if (action === "edit") {
+          var a = cached.find(function (x) { return x.id === id; });
+          if (!a) return toast("Announcement not found. Reload the list.", true);
+          editing = id; $("anTitle").value = a.title || ""; $("anBody").value = a.body || ""; $("anKind").value = a.kind || "notice";
+          var starts = toDate(a.starts_at), expires = toDate(a.expires_at);
+          $("anStart").value = starts ? new Date(starts.getTime() - starts.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
+          $("anExpire").value = expires ? new Date(expires.getTime() - expires.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
+          $("anFormWrap").style.display = "";
+          return;
+        }
+        if (action === "delete" && !confirm("Delete this announcement?")) return;
+        if (action === "toggle") {
+          var current = cached.find(function (x) { return x.id === id; });
+          if (!current) return;
+          fs.setAnnouncementPublished(id, !current.is_published).then(function () {
+            log("announcement_toggle", "announcement", id, {}); toast("Announcement updated."); load();
+          }).catch(function (e) { toast(e.message || "The announcement could not be updated.", true); });
+          return;
+        }
+        fs.deleteAnnouncement(id).then(function () { log("delete_announcement", "announcement", id, {}); toast("Announcement deleted."); load(); })
+          .catch(function (e) { toast(e.message || "The announcement could not be deleted.", true); });
+      }
+      $("newAnnBtn").addEventListener("click", function () {
+        editing = null; $("anTitle").value = ""; $("anBody").value = ""; $("anStart").value = ""; $("anExpire").value = ""; $("anFormWrap").style.display = "";
+      });
+      $("saveAnnBtn").addEventListener("click", function () {
+        var title = $("anTitle").value.trim(); if (!title) return toast("Title is required.", true);
+        if (title.length > 180 || $("anBody").value.trim().length < 1 || $("anBody").value.length > 3000) return toast("Keep the title under 180 characters and message under 3,000 characters.", true);
+        if ($("anStart").value && $("anExpire").value && new Date($("anExpire").value) <= new Date($("anStart").value)) return toast("Expiry must be after the start date.", true);
+        var payload = {
+          title: title, body: $("anBody").value.trim(), kind: $("anKind").value,
+          starts_at: $("anStart").value ? new Date($("anStart").value) : null,
+          expires_at: $("anExpire").value ? new Date($("anExpire").value) : null
+        };
+        fs.saveAnnouncement(payload, editing).then(function () {
+          toast("Announcement saved."); $("anFormWrap").style.display = "none"; editing = null; load();
+        }).catch(function (e) { toast(e.message || "The announcement could not be saved.", true); });
+      });
+      load();
+    },
+
+    enquiries: function () {
+      var cached = [], staff = [];
+      function loadStaff() {
+        return fs.listTeachers().then(function (rows) { staff = rows.filter(function (t) { return t.is_active === true; }); }).catch(function () { staff = []; });
+      }
+      function render() {
+        var q = ($("enqSearch").value || "").toLowerCase(), st = $("enqStatus").value, from = $("enqFrom").value;
+        var rows = cached.filter(function (e) {
+          if (st !== "all" && e.status !== st) return false;
+          var created = toDate(e.created_at);
+          if (from && (!created || created.toISOString().slice(0, 10) < from)) return false;
+          if (q && ((e.name || "") + (e.email || "") + (e.phone || "") + (e.topic || "") + (e.message || "")).toLowerCase().indexOf(q) === -1) return false;
+          return true;
+        });
+        $("enqList").innerHTML = rows.length ? rows.map(function (e) {
+          return '<div class="panel"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:.6em"><strong>' + esc(e.name) + "</strong> " +
+            statusChip(e.status) + '<span style="color:var(--grey);font-size:.85rem">' + fmtDate(e.created_at) + "</span></div>" +
+            '<div style="font-size:.88rem;color:var(--grey)">' + esc(e.topic || "") + (e.phone ? " · " + esc(e.phone) : "") + (e.email ? ' · <a href="mailto:' + esc(e.email) + '">' + esc(e.email) + "</a>" : "") + "</div>" +
+            "<p style='margin:.6em 0'>" + esc(e.message) + "</p>" +
+            '<textarea id="notes-' + e.id + '" rows="2" maxlength="5000" placeholder="Internal notes" style="width:100%;border:1.5px solid var(--sky);border-radius:10px;padding:.55em .9em">' + esc(e.internal_notes || "") + "</textarea>" +
+            '<div style="display:flex;gap:.6em;flex-wrap:wrap;margin-top:.7em;align-items:center">' +
+            '<select id="assign-' + e.id + '" style="border:1.5px solid var(--sky);border-radius:10px;padding:.5em .8em"><option value="">Unassigned</option>' +
+            staff.map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === e.assigned_to ? " selected" : "") + ">" + esc(s.display_name || s.email) + "</option>"; }).join("") + "</select>" +
+            '<button class="btn btn-primary btn-sm" data-act="save" data-id="' + e.id + '">Save</button>' +
+            '<button class="btn btn-gold btn-sm" data-act="resolved" data-id="' + e.id + '">Mark resolved</button>' +
+            '<button class="btn btn-outline btn-sm" data-act="pending" data-id="' + e.id + '">Mark pending</button>' +
+            '<button class="btn btn-outline btn-sm" data-act="archived" data-id="' + e.id + '">Archive</button>' +
+            '<button class="btn btn-danger btn-sm" data-act="delete" data-id="' + e.id + '">Delete</button></div></div>';
+        }).join("") : '<div class="empty">No enquiries match.</div>';
+        $("enqList").querySelectorAll("button[data-act]").forEach(function (b) {
+          b.addEventListener("click", function () { act(b.getAttribute("data-act"), b.getAttribute("data-id")); });
+        });
+      }
+      function load() {
+        loadStaff().then(function () {
+          fs.listEnquiries().then(function (rows) { cached = rows; render(); })
+            .catch(function (e) { toast(e.message || "Enquiries could not be loaded.", true); });
+        });
+      }
+      function act(action, id) {
+        if (action === "delete" && !confirm("Delete this enquiry permanently?")) return;
+        if (action === "delete") {
+          fs.deleteEnquiry(id).then(function () { log("enquiry_delete", "enquiry", id, {}); toast("Enquiry deleted."); load(); })
+            .catch(function (e) { toast(e.message || "The enquiry could not be deleted.", true); });
+          return;
+        }
+        var notesEl = $("notes-" + id), assignEl = $("assign-" + id);
+        var updates = { internal_notes: notesEl ? notesEl.value.trim() : "", assigned_to: assignEl ? assignEl.value || null : null };
+        if (action !== "save") updates.status = action;
+        fs.updateEnquiry(id, updates).then(function () {
+          log("enquiry_" + action, "enquiry", id, {}); toast("Enquiry updated."); load();
+        }).catch(function (e) { toast(e.message || "The enquiry could not be updated.", true); });
+      }
+      ["enqSearch", "enqStatus", "enqFrom"].forEach(function (id) {
+        $(id).addEventListener("input", render); $(id).addEventListener("change", render);
+      });
+      load();
+    },
+
+    staff: function () {
+      var invite = $("inviteStaffBtn");
+      if (invite) invite.addEventListener("click", function () {
+        var email = $("staffEmail").value.trim(), name = $("staffName").value.trim(), role = $("staffRole").value;
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || name.length < 2) return toast("Enter a valid staff name and email address.", true);
+        invite.disabled = true; invite.textContent = "Sending invitation…";
+        backendApi.inviteStaffMember({ email: email, displayName: name, role: role }).then(function () {
+          toast("Staff invitation sent to " + email + ".");
+          $("staffName").value = ""; $("staffEmail").value = ""; loadStaff();
+        }).catch(function (e) {
+          toast(e.message || "The invitation could not be sent.", true);
+        }).finally(function () { invite.disabled = false; invite.textContent = "Send invitation"; });
+      });
+      function loadStaff() {
+        fs.listTeachers().then(function (rows) {
+          $("staffList").innerHTML = rows.sort(function (a, b) { return millis(a.created_at) - millis(b.created_at); }).map(function (p) {
+            var self = p.id === user.uid;
+            return '<div class="panel" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:1em;align-items:center"><div><strong>' + esc(p.display_name || p.email) + '</strong> <span style="color:var(--grey);font-size:.88rem">' + esc(p.email) + "</span>" +
+              '<div style="font-size:.85rem">' + esc(roleLabel(p.role)) + (p.is_active ? "" : ' · <span style="color:var(--danger);font-weight:800">deactivated</span>') + "</div></div>" +
+              '<div style="display:flex;gap:.6em;align-items:center"><select id="role-' + p.id + '"' + (self ? " disabled" : "") + ' style="border:1.5px solid var(--sky);border-radius:10px;padding:.55em .8em">' +
+              ["teacher", "admin"].map(function (role) { return '<option value="' + role + '"' + (role === p.role ? " selected" : "") + ">" + roleLabel(role) + "</option>"; }).join("") + "</select>" +
+              (self ? "" : '<button class="btn btn-primary btn-sm" data-act="role" data-id="' + p.id + '">Save role</button>') +
+              (self ? "" : '<button class="btn btn-outline btn-sm" data-act="toggle" data-id="' + p.id + '">' + (p.is_active ? "Deactivate" : "Activate") + "</button>") +
+              "</div></div>";
+          }).join("") || '<div class="empty">No staff profiles.</div>';
+          $("staffList").querySelectorAll("button[data-act]").forEach(function (b) {
+            b.addEventListener("click", function () {
+              var id = b.getAttribute("data-id"), action = b.getAttribute("data-act");
+              var target = rows.find(function (r) { return r.id === id; });
+              if (!target) return;
+              var work = action === "role"
+                ? backendApi.updateStaffMember({ uid: id, role: $("role-" + id).value })
+                : backendApi.updateStaffMember({ uid: id, isActive: !(target.is_active === true) });
+              b.disabled = true;
+              work.then(function () {
+                toast(action === "role" ? "Role updated." : (target.is_active ? "Staff access revoked." : "Staff access restored."));
+                loadStaff();
+              }).catch(function (e) {
+                toast(e.message || "The staff account could not be updated.", true);
+                b.disabled = false;
+              });
+            });
+          });
+        }).catch(function (e) { toast(e.message || "Staff records could not be loaded.", true); });
+      }
+      loadStaff();
+    },
+
+    activity: function () {
+      fs.listAuditLogs(150).then(function (rows) {
+        $("activityList").innerHTML = rows.length
+          ? "<ul>" + rows.map(function (x) { return "<li><strong>" + esc(x.action) + "</strong> · " + esc(x.actor_uid || "—") + " · " + esc(x.entity || "") + (x.entity_id ? "/" + esc(x.entity_id) : "") + " · " + fmtDate(x.created_at) + "</li>"; }).join("") + "</ul>"
+          : '<div class="empty">No activity logged yet.</div>';
+      }).catch(function (e) { toast(e.message || "Activity could not be loaded.", true); });
+    },
+
+    settings: function () {
+      var saveButton = $("saveSettingsBtn"), featuredReady = false, settingsReady = false, featuredLoaded = false, selectedPhotos = [];
+      saveButton.disabled = true;
+      function updateSaveAvailability() { saveButton.disabled = !(featuredReady && settingsReady); }
+      fs.getPublicSettings().then(function (map) {
+        var c = (map.contact || {}).value || {}, s = (map.socials || {}).value || {}, h = (map.homepage || {}).value || {}, f = (map.footer || {}).value || {};
+        [["phone", c.phone], ["email", c.email], ["address", c.address], ["hours", c.hours],
+          ["facebook", s.facebook], ["x", s.x], ["instagram", s.instagram], ["tiktok", s.tiktok], ["linkedin", s.linkedin], ["whatsapp", s.whatsapp],
+          ["hero-image", h.hero_image], ["welcome-text", h.welcome_text], ["life-title", h.life_title], ["life-text", h.life_text], ["footer-text", f.text]].forEach(function (v) {
+          var el = $("set-" + v[0]); if (el) el.value = v[1] || "";
+        });
+        $("set-announcement").checked = h.announcement_bar !== false;
+        selectedPhotos = Array.isArray(h.featured_photo_ids) ? h.featured_photo_ids : [];
+        settingsReady = true; updateSaveAvailability();
+        fs.listPublished("gallery", 200).then(function (photos) {
+          featuredLoaded = true;
+          $("featuredPhotoList").innerHTML = photos.map(function (photo) {
+            var label = photo.caption || photo.title || "Untitled photograph";
+            return '<label class="featured-photo-option"><input class="home-featured-photo" type="checkbox" value="' + esc(photo.id) + '"' + (selectedPhotos.indexOf(photo.id) >= 0 ? " checked" : "") + "><span>" + esc(label) + "</span></label>";
+          }).join("") || '<p class="muted">Publish photographs in Gallery Management to choose them here.</p>';
+          $("featuredPhotoList").querySelectorAll(".home-featured-photo").forEach(function (box) {
+            box.addEventListener("change", function () {
+              if (this.checked && $("featuredPhotoList").querySelectorAll(".home-featured-photo:checked").length > 6) { this.checked = false; toast("Choose up to six featured photographs.", true); }
+            });
+          });
+          featuredReady = true; updateSaveAvailability();
+        }).catch(function () {
+          $("featuredPhotoList").innerHTML = '<p class="muted">Published photographs could not be loaded. Existing selections will be kept.</p>';
+          featuredReady = true; updateSaveAvailability();
+        });
+      }).catch(function (e) { toast(e.message || "Settings could not be loaded.", true); });
+      saveButton.addEventListener("click", function () {
+        var phone = $("set-phone").value.trim(), email = $("set-email").value.trim();
+        var hero = $("set-hero-image").value.trim();
+        if (!/^\+?[0-9 ()-]{7,40}$/.test(phone)) return toast("Enter a valid school telephone number.", true);
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return toast("Enter a valid school email address.", true);
+        if (hero && !/^(https:\/\/|\/?assets\/)/i.test(hero)) return toast("Hero image must be a secure URL or an image inside the site assets folder.", true);
+        var socials = {}, socialError = "";
+        ["facebook", "x", "instagram", "tiktok", "linkedin", "whatsapp"].forEach(function (k) {
+          var val = $("set-" + k).value.trim();
+          if (val && !/^https:\/\//i.test(val)) socialError = k + " link must begin with https://";
+          socials[k] = val;
+        });
+        if (socialError) return toast(socialError, true);
+        var featuredPhotoIds = featuredLoaded
+          ? Array.prototype.map.call($("featuredPhotoList").querySelectorAll(".home-featured-photo:checked"), function (box) { return box.value; })
+          : selectedPhotos;
+        if (featuredPhotoIds.length > 6) return toast("Choose up to six featured photographs.", true);
+        var values = {
+          contact: { phone: phone, email: email, address: $("set-address").value.trim(), hours: $("set-hours").value.trim() },
+          socials: socials,
+          homepage: {
+            hero_image: hero, welcome_text: $("set-welcome-text").value.trim(),
+            life_title: $("set-life-title").value.trim(), life_text: $("set-life-text").value.trim(),
+            featured_photo_ids: featuredPhotoIds, announcement_bar: $("set-announcement").checked
+          },
+          footer: { text: $("set-footer-text").value.trim() }
+        };
+        saveButton.disabled = true;
+        Promise.all(Object.keys(values).map(function (key) { return fs.updateSiteSetting(key, values[key]); }))
+          .then(function () { log("update_settings", "settings", "", {}); toast("Settings saved. Public site updates automatically."); })
+          .catch(function (e) { toast(e.message || "Settings could not be saved.", true); })
+          .finally(function () { updateSaveAvailability(); });
+      });
+    },
+
+    profile: function () {
+      $("pfName").value = profile.display_name || "";
+      $("pfEmail").value = profile.email;
+      $("pfRole").textContent = roleLabel(profile.role);
+      $("saveProfileBtn").addEventListener("click", function () {
+        var name = $("pfName").value.trim();
+        fs.updateOwnStaffProfile(name).then(function () {
+          profile.display_name = name; toast("Profile saved."); renderSidebar();
+        }).catch(function (e) { toast(e.message || "The profile could not be saved.", true); });
+      });
+    }
+  };
+
+  function bindLogin() {
+    var form = $("loginForm");
+    if (!form) return;
+    authApi.getSession().then(function (session) { if (session && session.role) window.location.href = "index.html"; }).catch(function () {});
+    var passInput = $("loginPass"), toggle = $("loginPassToggle");
+    if (toggle && passInput) {
+      toggle.addEventListener("click", function () {
+        var show = passInput.type === "password";
+        passInput.type = show ? "text" : "password";
+        toggle.setAttribute("aria-pressed", show ? "true" : "false");
+        toggle.setAttribute("aria-label", show ? "Hide password" : "Show password");
+      });
+    }
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var email = $("loginEmail").value.trim(), pass = $("loginPass").value;
+      var btn = $("loginBtn"), err = $("loginError");
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        err.textContent = "Enter a valid school email address.";
+        err.style.display = ""; $("loginEmail").focus(); return;
+      }
+      if (!pass) {
+        err.textContent = "Enter your password.";
+        err.style.display = ""; passInput.focus(); return;
+      }
+      btn.disabled = true; btn.textContent = "Signing in…"; err.style.display = "none";
+      authApi.signIn(email, pass).then(function () {
+        btn.textContent = "Signed in. Opening portal…";
+        window.location.href = "index.html";
+      }).catch(function (error) {
+        var code = error && error.code ? error.code : "";
+        var msg;
+        if (/invalid-credential|wrong-password|user-not-found|invalid-email/i.test(code)) msg = "Sign-in failed. Check your email and password, or ask the school administrator for a new invitation.";
+        else if (/too-many-requests/i.test(code)) msg = "Too many sign-in attempts. Wait a few minutes and try again.";
+        else if (/network-request-failed/i.test(code)) msg = "The sign-in service could not be reached. Check your internet connection and try again.";
+        else if (/user-disabled/i.test(code)) msg = "This staff account has been disabled. Contact the school administrator.";
+        else msg = (error && error.message) ? error.message : "Sign-in failed. Please try again.";
+        err.textContent = msg;
+        err.style.display = ""; btn.disabled = false; btn.textContent = "Sign in";
+      });
+    });
+  }
+
+  function bindPasswordReset() {
+    var form = $("activateForm");
+    if (!form) return;
+    var btn = $("activateBtn"), err = $("activateError"), ok = $("activateOk");
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var email = $("activateEmail").value.trim();
+      err.style.display = "none"; ok.style.display = "none";
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { err.textContent = "Enter the school email address for your staff account."; err.style.display = ""; return; }
+      btn.disabled = true; btn.textContent = "Sending…";
+      firebaseApp.getFirebaseServices().then(function (services) {
+        return services.authSdk.sendPasswordResetEmail(services.auth, email);
+      }).then(function () {
+        ok.textContent = "If an account exists for that email, a password reset link has been sent. Check your inbox and spam folder.";
+        ok.style.display = "";
+      }).catch(function () {
+        // Avoid account enumeration: show the same message for every outcome.
+        ok.textContent = "If an account exists for that email, a password reset link has been sent. Check your inbox and spam folder.";
+        ok.style.display = "";
+      }).finally(function () { btn.disabled = false; btn.textContent = "Send reset link"; });
+    });
+  }
+
+  function boot() {
+    Promise.all([
+      import("../../assets/js/firebase/firebase-app.mjs"),
+      import("../../assets/js/firebase/auth-service.mjs"),
+      import("../../assets/js/firebase/firestore-service.mjs"),
+      import("../../assets/js/firebase/cloudinary-service.mjs"),
+      import("../../assets/js/firebase/backend-service.mjs")
+    ]).then(function (mods) {
+      firebaseApp = mods[0]; authApi = mods[1]; fs = mods[2]; cloudApi = mods[3]; backendApi = mods[4];
+      if (page === "login") { bindLogin(); return; }
+      if (page === "activate") { bindPasswordReset(); return; }
+      if (!firebaseApp.isFirebaseConfigured()) {
+        notice("Firebase is not configured yet. Fill in assets/js/firebase/config.js with the school's Firebase web settings. No fake login is offered.", "warn");
+        return;
+      }
+      return authApi.getSession().then(function (session) {
+        if (!session || !session.role) { window.location.href = "login.html"; return; }
+        user = {
+          uid: session.user.uid, id: session.user.uid,
+          email: session.user.email || "", displayName: session.user.displayName || session.user.email || ""
+        };
+        return fs.getOwnTeacherProfile().then(function (record) {
+          if (!record || record.is_active !== true || record.role !== session.role) {
+            notice("Your staff profile is missing or deactivated. Ask the administrator to activate your account.", "err");
+            return authApi.signOut().then(function () { window.location.href = "login.html"; });
+          }
+          profile = {
+            id: user.uid, uid: user.uid, role: record.role,
+            display_name: record.display_name || user.displayName || user.email,
+            email: record.email || user.email
+          };
+          if (ADMIN_PAGES.indexOf(page) >= 0 && profile.role !== "admin") {
+            notice("This page is restricted to administrators.", "warn");
+            setTimeout(function () { window.location.href = "index.html"; }, 1200);
+            return;
+          }
+          renderSidebar();
+          var fn = controllers[page];
+          if (fn) fn();
+        });
+      });
+    }).catch(function () {
+      notice("Could not load the school portal. Check your internet connection and the Firebase configuration, then refresh.", "err");
+    });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+})();

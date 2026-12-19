@@ -1,0 +1,23 @@
+name = "naggalama-api"
+main = "worker.mjs"
+compatibility_date = "2026-12-17"
+workers_dev = true
+
+[vars]
+FIREBASE_PROJECT_ID = "YOUR_PROJECT_ID"
+FIREBASE_API_KEY = "YOUR_FIREBASE_WEB_API_KEY"
+CLOUDINARY_CLOUD_NAME = "YOUR_CLOUDINARY_CLOUD_NAME"
+CLOUDINARY_API_KEY = "YOUR_CLOUDINARY_API_KEY"
+ALLOWED_ORIGINS = "http://localhost:8000,https://YOUR_SCHOOL_DOMAIN"
+
+# Put private values in local cloudflare/.dev.vars (ignored by Git) and later
+# in Cloudflare Worker secrets owned by the school. Never commit real values.
+
+# SEC-02: durable, cross-isolate enquiry rate limiting on the D1 free tier.
+# Create the database (wrangler d1 create naggalama-enquiries), apply
+# enquiry-rate.schema.sql, then uncomment and fill in the database_id.
+# Until bound, the Worker falls back to a documented isolate-local limiter.
+# [[d1_databases]]
+# binding = "ENQUIRY_RATE_DB"
+# database_name = "naggalama-enquiries"
+# database_id = "REPLACE_WITH_D1_DATABASE_ID"

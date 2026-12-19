@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reset your staff password — Naggalama Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+<link rel="icon" href="../assets/img/web/Logo-1.jpg"><link rel="stylesheet" href="assets/admin.css">
+</head>
+<body data-page="activate"><main class="login-wrap"><section class="login-card">
+<img src="../assets/img/web/Logo-1.jpg" alt="St. Joseph's SSS Naggalama crest"><h1>Reset your staff password</h1>
+<p class="sub">Staff accounts are created by an administrator. Enter your school email and we will send a secure Firebase password reset link.</p>
+<form id="activateForm"><div class="field"><label for="activateEmail">School email address</label><input id="activateEmail" type="email" maxlength="254" autocomplete="username" required></div>
+<p id="activateError" class="notice notice-err" style="display:none" role="alert"></p><p id="activateOk" class="notice notice-ok" style="display:none" role="status"></p>
+<button class="btn btn-primary" id="activateBtn" type="submit" style="width:100%;justify-content:center">Send reset link</button></form>
+<p class="sub" style="margin-top:1em;margin-bottom:0"><a href="login.html">Return to staff login</a></p>
+</section></main><div class="toast" id="toast"></div><script src="../assets/js/firebase/config.js"></script><script src="assets/admin.js"></script></body>
+</html>

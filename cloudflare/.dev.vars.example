@@ -1,0 +1,16 @@
+# Copy to cloudflare/.dev.vars for local `wrangler dev` (ignored by Git).
+# Never commit real secrets. Production values belong in Cloudflare Worker
+# encrypted secrets owned by the school.
+FIREBASE_PROJECT_ID=YOUR_PROJECT_ID
+FIREBASE_API_KEY=YOUR_FIREBASE_WEB_API_KEY
+CLOUDINARY_CLOUD_NAME=YOUR_CLOUDINARY_CLOUD_NAME
+CLOUDINARY_API_KEY=YOUR_CLOUDINARY_API_KEY
+CLOUDINARY_API_SECRET=YOUR_CLOUDINARY_API_SECRET
+ALLOWED_ORIGINS=http://localhost:8000,http://127.0.0.1:8000,https://YOUR_SCHOOL_DOMAIN
+
+# Server-only Firebase service account (Firestore datastore + Identity Toolkit
+# permissions). Required for enquiry writes, gallery cleanup and staff audit.
+FIREBASE_SERVICE_ACCOUNT_EMAIL=
+FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY=
+
+# D1 binding is configured in wrangler.toml (binding name ENQUIRY_RATE_DB).

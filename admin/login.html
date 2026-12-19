@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Staff Portal — St. Joseph's SSS Naggalama</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+<link rel="icon" href="../assets/img/web/Logo-1.jpg">
+<link rel="stylesheet" href="assets/admin.css">
+</head>
+<body data-page="login" class="login-body">
+<div class="login-page">
+  <section class="login-brand" aria-label="St. Joseph's SSS Naggalama">
+    <img class="login-brand-img" src="../assets/img/web/Arial-View.jpg" alt="Aerial view of St. Joseph's Senior Secondary School Naggalama">
+    <div class="login-brand-shade" aria-hidden="true"></div>
+    <div class="login-brand-content">
+      <img class="login-brand-crest" src="../assets/img/web/Logo-1.jpg" alt="St. Joseph's SSS Naggalama crest">
+      <h1 class="login-school-name">St. Joseph&rsquo;s Senior Secondary School Naggalama</h1>
+      <p class="login-school-motto">Disciplined We Succeed</p>
+    </div>
+  </section>
+  <main class="login-panel">
+    <div class="login-panel-inner">
+      <p class="login-eyebrow">St. Joseph&rsquo;s SSS Naggalama</p>
+      <h2 class="login-title">Staff Portal</h2>
+      <p class="login-welcome">Welcome back. Sign in with your school email address to manage school news, photographs, announcements and enquiries.</p>
+      <div class="notice notice-err" id="loginError" role="alert" aria-live="assertive" style="display:none"></div>
+      <form id="loginForm" novalidate>
+        <div class="field">
+          <label for="loginEmail">Email address</label>
+          <input type="email" id="loginEmail" name="email" placeholder="name@school.ac.ug" autocomplete="username" inputmode="email" required aria-describedby="loginError">
+        </div>
+        <div class="field">
+          <label for="loginPass">Password</label>
+          <div class="password-wrap">
+            <input type="password" id="loginPass" name="password" autocomplete="current-password" required aria-describedby="loginError">
+            <button class="password-toggle" id="loginPassToggle" type="button" aria-label="Show password" aria-pressed="false" aria-controls="loginPass">
+              <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-6.5 0-10-7-10-7a18.5 18.5 0 0 1 5.06-5.94"/><path d="M9.9 4.24A10.94 10.94 0 0 1 12 5c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 0 1-4.24-4.24"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
+            </button>
+          </div>
+        </div>
+        <button class="btn btn-primary login-submit" id="loginBtn" type="submit">Sign in</button>
+      </form>
+      <div class="login-links">
+        <a href="activate.html">Forgot password?</a>
+        <span aria-hidden="true">&middot;</span>
+        <a href="../index.html">Back to public website</a>
+      </div>
+      <p class="login-help">Access is restricted to authorised school staff. Staff accounts are created by a school administrator.</p>
+    </div>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+<script src="../assets/js/firebase/config.js"></script>
+<script src="assets/admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Profile — Naggalama Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+<link rel="icon" href="../assets/img/web/Logo-1.jpg">
+<link rel="stylesheet" href="assets/admin.css">
+</head>
+<body data-page="profile"><div class="admin-shell"><aside class="sidebar" id="adminSidebar"></aside><main class="main"><div class="admin-top"><h1>My Profile</h1><a class="btn btn-outline btn-sm" href="../index.html">View Public Website</a></div>
+<div class="panel" style="max-width:640px">
+  <div class="field"><label for="pfName">Display name</label><input id="pfName" type="text"></div>
+  <div class="field"><label for="pfEmail">Email</label><input id="pfEmail" type="email" disabled></div>
+  <p>Role: <strong id="pfRole">—</strong></p>
+  <div class="actions"><button class="btn btn-primary" id="saveProfileBtn">Save profile</button></div>
+</div>
+</main></div><div class="toast" id="toast"></div>
+<script src="../assets/js/firebase/config.js"></script>
+<script src="assets/admin.js"></script>
+</body>
+</html>

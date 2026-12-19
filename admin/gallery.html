@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gallery Management — Naggalama Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+<link rel="icon" href="../assets/img/web/Logo-1.jpg">
+<link rel="stylesheet" href="assets/admin.css">
+</head>
+<body data-page="gallery"><div class="admin-shell"><aside class="sidebar" id="adminSidebar"></aside><main class="main"><div class="admin-top"><h1>Gallery Management</h1><a class="btn btn-outline btn-sm" href="../index.html">View Public Website</a></div>
+<div class="panel">
+  <div class="dropzone" id="dropzone">Drag &amp; drop photographs here, or click to choose files.<br><span style="font-size:.85rem">JPEG, PNG or WebP · up to 8 MB each. Photographs stay private until an editor approves and publishes them.</span></div>
+  <input type="file" id="fileInput" accept="image/*" multiple hidden>
+  <p class="muted" style="margin:.8em 0 0">Before publishing a photograph, editors must confirm that the school has permission to publish it and has appropriate consent for any students shown.</p>
+</div>
+<div class="thumb-grid" id="photoGrid"><p class="muted">Loading photographs…</p></div>
+</main></div><div class="toast" id="toast"></div>
+<script src="../assets/js/firebase/config.js"></script>
+<script src="assets/gallery.js"></script>
+<script src="assets/admin.js"></script>
+</body>
+</html>

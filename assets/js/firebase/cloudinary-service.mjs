@@ -5,12 +5,29 @@ import { requestSchoolBackend } from "./backend-service.mjs";
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const ALLOWED_FORMATS = new Set(["jpg", "jpeg", "png", "webp"]);
+const MEDIA_ROLES = ["owner", "admin", "editor"];
+const ADMIN_ROLES = ["owner", "admin"];
 
-export async function uploadSchoolImage(file, assetType = "gallery", replaceDocumentId = null) {
-  await requireRole("teacher", "admin");
+export function validateSchoolImage(file) {
   if (!(file instanceof File) || !ALLOWED_TYPES.has(file.type) || file.size > MAX_IMAGE_BYTES) {
     throw new Error("Choose a JPEG, PNG, or WebP image no larger than 8 MB.");
   }
+}
+
+// Submit the signed parameters unchanged from the Worker. Only the file,
+// api_key and signature fields are added for Cloudinary's signed upload.
+export function buildSignedUploadForm(file, signed) {
+  const form = new FormData();
+  form.append("file", file);
+  for (const [key, value] of Object.entries(signed.parameters)) form.append(key, String(value));
+  form.append("api_key", signed.apiKey);
+  form.append("signature", signed.signature);
+  return form;
+}
+
+export async function uploadSchoolImage(file, assetType = "gallery", replaceDocumentId = null) {
+  await requireRole(...MEDIA_ROLES);
+  validateSchoolImage(file);
   if (!["gallery", "article"].includes(assetType)) throw new Error("Unsupported image category.");
   const body = { assetType };
   if (replaceDocumentId) {
@@ -21,11 +38,7 @@ export async function uploadSchoolImage(file, assetType = "gallery", replaceDocu
   if (!signed?.parameters || !signed?.signature || !signed?.apiKey || !signed?.uploadUrl) {
     throw new Error("The school media service returned an incomplete upload authorization.");
   }
-  const form = new FormData();
-  form.append("file", file);
-  for (const [key, value] of Object.entries(signed.parameters)) form.append(key, String(value));
-  form.append("api_key", signed.apiKey);
-  form.append("signature", signed.signature);
+  const form = buildSignedUploadForm(file, signed);
   const response = await fetch(signed.uploadUrl, { method: "POST", body: form });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.error?.message || "Cloudinary rejected the image upload.");
@@ -49,13 +62,13 @@ export async function uploadSchoolImage(file, assetType = "gallery", replaceDocu
 }
 
 export async function deleteSchoolImage(documentId, publicId) {
-  await requireRole("teacher", "admin");
+  await requireRole(...MEDIA_ROLES);
   if (!documentId || !publicId) throw new Error("The image record is missing its identifiers.");
   return requestSchoolBackend("media/delete", { body: { documentId, publicId } });
 }
 
 export async function replaceSchoolImage(documentId, oldPublicId, newUpload) {
-  const { role } = await requireRole("teacher", "admin");
+  const { role } = await requireRole(...MEDIA_ROLES);
   if (!documentId || !oldPublicId || !newUpload?.public_id || !newUpload?.format) {
     throw new Error("The existing image and completed replacement upload are required.");
   }
@@ -65,7 +78,7 @@ export async function replaceSchoolImage(documentId, oldPublicId, newUpload) {
 }
 
 export async function cleanupSchoolImages() {
-  await requireRole("admin");
+  await requireRole(...ADMIN_ROLES);
   return requestSchoolBackend("media/cleanup", { body: {} });
 }
 

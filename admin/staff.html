@@ -11,13 +11,36 @@
 <link rel="stylesheet" href="assets/admin.css">
 </head>
 <body data-page="staff"><div class="admin-shell"><aside class="sidebar" id="adminSidebar"></aside><main class="main"><div class="admin-top"><h1>Staff Management</h1><a class="btn btn-outline btn-sm" href="../index.html">View Public Website</a></div>
-<div class="notice notice-warn">Administrators only. Staff are invited by email and set their own password from the secure Firebase reset link. Public self-registration is disabled.</div>
+<div class="notice notice-warn">Administrators can invite and manage editors. Only the current Owner can appoint administrators or transfer ownership. Staff set their own password from the secure Firebase reset link; public self-registration is disabled.</div>
 <div class="panel" style="max-width:760px"><h2>Invite a staff member</h2>
   <div class="row2"><div class="field"><label for="staffName">Staff member name</label><input id="staffName" type="text" minlength="2" maxlength="100" autocomplete="name" required></div>
     <div class="field"><label for="staffEmail">School email</label><input id="staffEmail" type="email" maxlength="254" autocomplete="email" required></div></div>
-  <div class="field"><label for="staffRole">Role</label><select id="staffRole"><option value="teacher">Teacher</option><option value="admin">Administrator</option></select></div>
+  <div class="field"><label for="staffRole">Role</label><select id="staffRole"><option value="editor">Editor</option><option value="admin">Administrator</option></select></div>
   <div class="actions"><button class="btn btn-primary" id="inviteStaffBtn" type="button">Send invitation</button></div>
 </div>
+<section class="panel" id="ownershipPanel" hidden style="max-width:760px">
+  <h2>Ownership handover</h2>
+  <p class="muted">Only the current Owner can transfer ownership to an active Administrator. Each step requires your current password and a fresh Firebase authentication.</p>
+  <div id="ownershipStatus" class="notice notice-info" hidden></div>
+  <div id="ownershipStart">
+    <div class="field"><label for="ownershipRecipient">Active Administrator</label><select id="ownershipRecipient" required><option value="">Loading administrators…</option></select></div>
+    <div class="field"><label for="ownershipStartPassword">Current Owner password</label><input id="ownershipStartPassword" type="password" autocomplete="current-password"></div>
+    <div class="field"><label for="ownershipStartConfirmation">Type INITIATE OWNERSHIP TRANSFER</label><input id="ownershipStartConfirmation" type="text" autocomplete="off"></div>
+    <button class="btn btn-primary" id="ownershipStartBtn" type="button">Initiate handover</button>
+  </div>
+  <div id="ownershipComplete" hidden>
+    <p id="ownershipPendingDescription" class="muted"></p>
+    <div class="field"><label for="ownershipCompletePassword">Current Owner password</label><input id="ownershipCompletePassword" type="password" autocomplete="current-password"></div>
+    <div class="field"><label for="ownershipCompleteConfirmation">Type COMPLETE OWNERSHIP TRANSFER</label><input id="ownershipCompleteConfirmation" type="text" autocomplete="off"></div>
+    <button class="btn btn-gold" id="ownershipCompleteBtn" type="button">Complete handover</button>
+  </div>
+  <div id="ownershipReconcile" hidden>
+    <p id="ownershipReconcileDescription" class="muted"></p>
+    <div class="field"><label for="ownershipRepairPassword">Current Owner password</label><input id="ownershipRepairPassword" type="password" autocomplete="current-password"></div>
+    <div class="field"><label for="ownershipRepairConfirmation">Type REPAIR OWNERSHIP CLAIMS</label><input id="ownershipRepairConfirmation" type="text" autocomplete="off"></div>
+    <button class="btn btn-outline" id="ownershipRepairBtn" type="button">Retry claim synchronization</button>
+  </div>
+</section>
 <div id="staffList"><p class="muted">Loading staff…</p></div>
 </main></div><div class="toast" id="toast"></div>
 <script src="../assets/js/firebase/config.js"></script>

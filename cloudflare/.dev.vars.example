@@ -7,6 +7,7 @@ CLOUDINARY_CLOUD_NAME=YOUR_CLOUDINARY_CLOUD_NAME
 CLOUDINARY_API_KEY=YOUR_CLOUDINARY_API_KEY
 CLOUDINARY_API_SECRET=YOUR_CLOUDINARY_API_SECRET
 ALLOWED_ORIGINS=http://localhost:8000,http://127.0.0.1:8000,https://YOUR_SCHOOL_DOMAIN
+ENQUIRY_RATE_MODE=development
 
 # Server-only Firebase service account (Firestore datastore + Identity Toolkit
 # permissions). Required for enquiry writes, gallery cleanup and staff audit.

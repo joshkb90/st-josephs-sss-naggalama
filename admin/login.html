@@ -27,15 +27,15 @@
       <h2 class="login-title">Staff Portal</h2>
       <p class="login-welcome">Welcome back. Sign in with your school email address to manage school news, photographs, announcements and enquiries.</p>
       <div class="notice notice-err" id="loginError" role="alert" aria-live="assertive" style="display:none"></div>
-      <form id="loginForm" novalidate>
+      <form id="loginForm" method="post" novalidate>
         <div class="field">
           <label for="loginEmail">Email address</label>
-          <input type="email" id="loginEmail" name="email" placeholder="name@school.ac.ug" autocomplete="username" inputmode="email" required aria-describedby="loginError">
+          <input type="email" id="loginEmail" placeholder="name@school.ac.ug" autocomplete="username" inputmode="email" required aria-describedby="loginError">
         </div>
         <div class="field">
           <label for="loginPass">Password</label>
           <div class="password-wrap">
-            <input type="password" id="loginPass" name="password" autocomplete="current-password" required aria-describedby="loginError">
+            <input type="password" id="loginPass" autocomplete="current-password" required aria-describedby="loginError">
             <button class="password-toggle" id="loginPassToggle" type="button" aria-label="Show password" aria-pressed="false" aria-controls="loginPass">
               <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
               <svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-6.5 0-10-7-10-7a18.5 18.5 0 0 1 5.06-5.94"/><path d="M9.9 4.24A10.94 10.94 0 0 1 12 5c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 0 1-4.24-4.24"/><line x1="2" y1="2" x2="22" y2="22"/></svg>

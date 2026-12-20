@@ -10,7 +10,8 @@
       var dz = $("dropzone"), fileInput = $("fileInput"), grid = $("photoGrid");
       if (!dz || !fileInput || !grid) return;
       var photos = [], albums = [], previewUrls = [], renderGeneration = 0;
-      var isAdmin = api.profile.role === "admin";
+      var isAdmin = ["owner", "admin"].indexOf(api.profile.role) >= 0;
+      var isEditor = ["owner", "admin", "editor"].indexOf(api.profile.role) >= 0;
       var uid = api.user.uid;
 
       function extension(file) {
@@ -23,6 +24,11 @@
         }
         return true;
       }
+      function canEditPhoto(p) {
+        var owner = p.uploaded_by === uid;
+        var editableStatuses = ["draft", "changes_requested", "rejected"];
+        return isAdmin || (owner && p.is_published !== true && editableStatuses.indexOf(p.status) >= 0);
+      }
       function revokePreviews() {
         previewUrls.forEach(function (url) { try { URL.revokeObjectURL(url); } catch (e) {} });
         previewUrls = [];
@@ -34,23 +40,23 @@
       }
       function controls(p) {
         var owner = p.uploaded_by === uid;
-        var editableStatuses = ["draft", "submitted", "changes_requested", "rejected", "archived"];
-        var canEdit = isAdmin || (owner && p.is_published !== true && editableStatuses.indexOf(p.status) >= 0);
+        var canEdit = canEditPhoto(p);
         var canSubmit = owner && ["draft", "changes_requested", "rejected"].indexOf(p.status) >= 0;
         var canDelete = isAdmin || (owner && p.is_published !== true
-          && ["draft", "submitted", "changes_requested", "rejected", "archived", "deletion_failed"].indexOf(p.status) >= 0);
+          && ["draft", "changes_requested", "rejected", "archived", "deletion_failed"].indexOf(p.status) >= 0);
         var canReplace = isAdmin || (owner && p.is_published !== true
-          && ["draft", "submitted", "changes_requested", "rejected"].indexOf(p.status) >= 0);
+          && ["draft", "changes_requested", "rejected"].indexOf(p.status) >= 0);
+        var canRestore = isAdmin || (owner && p.status === "archived");
         var out = '<div class="actions">';
         if (canEdit) out += '<button class="btn btn-primary btn-sm" data-act="save" data-id="' + p.id + '">Save details</button>';
         if (canSubmit) out += '<button class="btn btn-outline btn-sm" data-act="submit" data-id="' + p.id + '">Submit</button>';
         if (isAdmin && ["submitted", "under_review"].indexOf(p.status) >= 0) out += '<button class="btn btn-gold btn-sm" data-act="approve" data-id="' + p.id + '">Approve</button>';
-        if (isAdmin && p.status === "approved") out += '<label style="display:flex;align-items:center;gap:.4em;flex-basis:100%;font-size:.8rem"><input type="checkbox" id="consent-' + p.id + '" style="width:auto"> School permission and consent confirmed for students shown</label><button class="btn btn-gold btn-sm" data-act="publish" data-id="' + p.id + '">Publish</button>';
+        if (isAdmin && (p.status === "approved" || (api.profile.role === "owner" && p.is_published !== true))) out += '<label style="display:flex;align-items:center;gap:.4em;flex-basis:100%;font-size:.8rem"><input type="checkbox" id="consent-' + p.id + '" style="width:auto"> School permission and consent confirmed for students shown</label><button class="btn btn-gold btn-sm" data-act="publish" data-id="' + p.id + '">Publish</button>';
         if (isAdmin && p.status === "published") out += '<button class="btn btn-outline btn-sm" data-act="unpublish" data-id="' + p.id + '">Unpublish</button>';
         if (canReplace) out += '<input type="file" accept="image/jpeg,image/png,image/webp" data-replace="' + p.id + '" hidden><button class="btn btn-outline btn-sm" data-act="replace" data-id="' + p.id + '">Replace photo</button>';
         if (canEdit && p.status !== "archived" && p.is_published !== true) out += '<button class="btn btn-outline btn-sm" data-act="up" data-id="' + p.id + '" aria-label="Move photo earlier">↑</button><button class="btn btn-outline btn-sm" data-act="down" data-id="' + p.id + '" aria-label="Move photo later">↓</button>';
-        if (canEdit && ["draft", "submitted", "changes_requested", "rejected"].indexOf(p.status) >= 0) out += '<button class="btn btn-outline btn-sm" data-act="archive" data-id="' + p.id + '">Archive</button>';
-        if (canEdit && p.status === "archived") out += '<button class="btn btn-outline btn-sm" data-act="restore" data-id="' + p.id + '">Restore</button>';
+        if (canEdit && ["draft", "changes_requested", "rejected"].indexOf(p.status) >= 0) out += '<button class="btn btn-outline btn-sm" data-act="archive" data-id="' + p.id + '">Archive</button>';
+        if (canRestore && p.status === "archived") out += '<button class="btn btn-outline btn-sm" data-act="restore" data-id="' + p.id + '">Restore</button>';
         if (p.status === "published" && p.is_published === true) out += '<button class="btn btn-outline btn-sm" data-act="copy" data-id="' + p.id + '">Copy image URL</button>';
         if (canDelete) out += '<button class="btn btn-danger btn-sm" data-act="delete" data-id="' + p.id + '">Delete</button>';
         return out + "</div>";
@@ -67,12 +73,13 @@
           revokePreviews();
           previewUrls = urls.filter(function (u) { return u && u.indexOf("blob:") === 0; });
           grid.innerHTML = photos.map(function (p, i) {
+            var canEdit = canEditPhoto(p);
             return '<div class="thumb-card"><img src="' + api.esc(urls[i]) + '" alt="' + api.esc(p.caption || p.title || "School photograph") + '" loading="lazy"><div class="tb">' +
               '<div style="margin:0 0 .5em">' + api.esc(p.title || "Untitled") + ' · <span class="chip">' + api.esc(p.status) + "</span></div>" +
-              '<div class="field"><label for="title-' + p.id + '">Title</label><input id="title-' + p.id + '" maxlength="180" value="' + api.esc(p.title || "") + '"></div>' +
+              (canEdit ? '<div class="field"><label for="title-' + p.id + '">Title</label><input id="title-' + p.id + '" maxlength="180" value="' + api.esc(p.title || "") + '"></div>' +
               '<div class="field"><label for="cap-' + p.id + '">Caption</label><input id="cap-' + p.id + '" maxlength="300" value="' + api.esc(p.caption || "") + '"></div>' +
               '<div class="field"><label for="desc-' + p.id + '">Description</label><textarea id="desc-' + p.id + '" rows="2" maxlength="1000">' + api.esc(p.description || "") + "</textarea></div>" +
-              '<div class="field"><label for="alb-' + p.id + '">Album</label><select id="alb-' + p.id + '">' + albumOptions(p.album_id) + "</select></div>" + controls(p) + "</div></div>";
+              '<div class="field"><label for="alb-' + p.id + '">Album</label><select id="alb-' + p.id + '">' + albumOptions(p.album_id) + "</select></div>" : "") + controls(p) + "</div></div>";
           }).join("");
           grid.querySelectorAll("button[data-act]").forEach(function (b) {
             b.addEventListener("click", function () { act(b.dataset.act, b.dataset.id); });
@@ -120,8 +127,11 @@
         }
         if (action === "delete") {
           if (!confirm("Delete this photograph permanently? The Cloudinary image and gallery record are removed together.")) return;
-          api.deleteSchoolImage(id, photo.public_id).then(function () {
-            api.log("gallery_delete", "gallery", id, {}); api.toast("Photograph deleted."); load();
+          api.deleteSchoolImage(id, photo.public_id).then(function (result) {
+            api.toast(result.auditLogged === false
+              ? "Photograph deleted, but its activity record could not be saved."
+              : "Photograph deleted.", result.auditLogged === false);
+            load();
           }).catch(function (e) { api.toast(e.message || "The photograph could not be deleted.", true); });
           return;
         }
@@ -143,9 +153,10 @@
         if (action === "publish") {
           var consent = $("consent-" + id);
           if (!consent || !consent.checked) return api.toast("Confirm school permission and student consent before publishing.", true);
-          saveMeta(id).then(function () {
+          var saveMetadata = $("title-" + id) ? saveMeta(id) : Promise.resolve();
+          saveMetadata.then(function () {
             return api.publishGalleryRecord(id, true);
-          }).then(function () { api.log("gallery_publish", "gallery", id, {}); api.toast("Photograph published."); load(); })
+          }).then(function () { api.toast("Photograph published."); load(); })
             .catch(function (e) { api.toast(e.message || "The photograph could not be published.", true); });
           return;
         }
@@ -188,8 +199,11 @@
         api.uploadSchoolImage(file, "gallery", id).then(function (upload) {
           return api.replaceSchoolImage(id, photo.public_id, upload);
         }).then(function (result) {
-          api.log("gallery_replace", "gallery", id, {});
-          api.toast(result.cleanupRequired ? "Photograph replaced. The old asset needs administrator cleanup." : "Photograph replaced.");
+          var message = result.cleanupRequired
+            ? "Photograph replaced. The old asset needs administrator cleanup."
+            : "Photograph replaced.";
+          if (result.auditLogged === false) message += " The activity record could not be saved.";
+          api.toast(message, result.auditLogged === false);
           if (result.cleanupRequired && isAdmin) api.toast("Old asset cleanup is pending — use Retry failed cleanups.", true);
           load();
         }).catch(function (e) { api.toast(e.message || "The replacement failed.", true); load(); });
@@ -199,6 +213,7 @@
         if (!list.length || list.length > 20) return api.toast("Choose between 1 and 20 photographs at a time.", true);
         if (!list.every(validFile)) return;
         var original = dz.innerHTML;
+        var auditFailure = false;
         dz.textContent = "Uploading photographs…";
         var work = Promise.resolve();
         list.forEach(function (file) {
@@ -206,17 +221,23 @@
             var title = String(file.name || "School photograph").replace(/\.[^.]+$/, "").slice(0, 180) || "School photograph";
             return api.uploadSchoolImage(file, "gallery").then(function (upload) {
               return api.saveGalleryRecord(upload, { title: title }, null);
+            }).then(function (result) {
+              if (result.auditLogged === false) auditFailure = true;
             });
           });
         });
-        work.then(function () { api.toast(list.length + " photograph(s) saved as private drafts."); load(); })
+        work.then(function () {
+          api.toast(list.length + " photograph(s) saved as private drafts." +
+            (auditFailure ? " The activity record could not be saved." : ""), auditFailure);
+          load();
+        })
           .catch(function (e) { api.toast("Upload failed: " + (e.message || "please try again."), true); load(); })
           .finally(function () { dz.innerHTML = original; });
       }
       if (!isAdmin) {
         var adminOnly = document.createElement("p");
         adminOnly.className = "muted";
-        adminOnly.textContent = "Private drafts are visible only to you until an administrator approves and publishes them.";
+        adminOnly.textContent = "Editors can manage content, but only Owners and Administrators can retry failed asset cleanup.";
         dz.parentNode.insertBefore(adminOnly, dz.nextSibling);
       } else {
         var cleanupWrap = document.createElement("div");
@@ -226,7 +247,9 @@
         $("cleanupImagesBtn").addEventListener("click", function () {
           var btn = this; btn.disabled = true; btn.textContent = "Cleaning up…";
           api.cleanupSchoolImages().then(function (result) {
-            api.toast("Cleanup finished: " + (result.processed || 0) + " processed, " + (result.remaining || 0) + " remaining.");
+            var message = "Cleanup finished: " + (result.processed || 0) + " processed, " + (result.remaining || 0) + " remaining.";
+            if (result.auditLogged === false) message += " Its activity record could not be saved.";
+            api.toast(message, result.auditLogged === false);
             load();
           }).catch(function (e) { api.toast(e.message || "Cleanup could not run.", true); })
             .finally(function () { btn.disabled = false; btn.textContent = "Retry failed cleanups"; });

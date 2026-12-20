@@ -15,10 +15,12 @@ Updated: 2026-12-18 (local implementation complete; no live migration run)
 
 | Supabase | Firebase | Note |
 | --- | --- | --- |
-| `super_admin` | `admin` | full access |
-| `editor` | `admin` | approval/publishing mapped to admin |
-| `teacher` | `teacher` | own content workflows |
-| `viewer` | none | not auto-migrated; manual review (no read-only Firebase role) |
+| `admin` | `admin` | maps to Administrator; cannot appoint or manage Owners |
+| `editor` | `editor` | maps to editorial access; no staff or sensitive settings access |
+| `super_admin` | **manual review** | never copied or automatically downgraded/promoted; Owner is established separately |
+| `teacher` | **manual review** | legacy role is not active in the three-role platform |
+| `viewer` | **manual review** | legacy role is not active in the three-role platform |
+| `owner` | **manual review** | Owner must be established through the protected bootstrap or handover workflow |
 
 Implementation: `ROLE_MAPPING` / `mapRole()` in `scripts/supabase-to-firestore.mjs`.
 
@@ -28,10 +30,14 @@ Implementation: `ROLE_MAPPING` / `mapRole()` in `scripts/supabase-to-firestore.m
   category, featured image URL, author name/ID (mapped to Firebase UID when the
   export provides `profiles.firebase_uid`), status, timestamps.
 - **Announcements, albums, enquiries, site settings**: mapped with field limits
-  matching `firestore.rules`; settings keyed as `mig-<key>`.
+  matching `firestore.rules`; supported settings use the fixed public document
+  IDs `contact`, `socials`, `footer`, `homepage`, and `announcement`.
 - **Teachers**: created only when a Firebase Authentication UID is supplied in
-  the export (`firebase_uid`); otherwise the script reports manual invitations.
-  It never creates Firebase Auth users.
+  the export (`firebase_uid`) and the role maps to `admin` or `editor`;
+  otherwise the script skips the profile and reports a manual action. It never
+  creates Firebase Auth users, assigns custom claims, or bootstraps an Owner.
+  Legacy `super_admin`, `teacher` and `viewer` profiles are not automatically
+  given active access. Reassign them explicitly after review by the Owner.
 - **Gallery photos**: skipped for auto-import — binaries must be re-uploaded via
   Gallery Management so the Worker creates a Cloudinary asset in the owner's
   folder; captions/descriptions/albums are reported for manual entry.
@@ -39,14 +45,14 @@ Implementation: `ROLE_MAPPING` / `mapRole()` in `scripts/supabase-to-firestore.m
 
 ## Usage (dry-run first)
 
-```bash
+```powershell
 # Place the Supabase export JSON under backups/ (ignored by Git).
 node scripts/supabase-to-firestore.mjs --in=backups/supabase-export.json \
   --report=backups/migration-report.json
 # Apply only to the Firestore Emulator or a demo/test project:
-export FIREBASE_PROJECT_ID="demo-naggalama"
-export FIREBASE_RESTORE_SERVICE_ACCOUNT_EMAIL="<emulator/test service account>"
-export FIREBASE_RESTORE_SERVICE_ACCOUNT_PRIVATE_KEY="<private key>"
+$env:FIREBASE_PROJECT_ID = "demo-naggalama"
+$env:FIREBASE_RESTORE_SERVICE_ACCOUNT_EMAIL = "<emulator/test service account>"
+$env:FIREBASE_RESTORE_SERVICE_ACCOUNT_PRIVATE_KEY = "<private key>"
 node scripts/supabase-to-firestore.mjs --in=backups/supabase-export.json \
   --apply --confirm-target=demo-naggalama
 ```
@@ -61,7 +67,8 @@ authorized or performed here.
 2. Apply against emulator/test project; verify verification read-back.
 3. Manually re-upload gallery images and confirm gallery document ownership/
    status workflow.
-4. Sign in with a migrated staff account (after Firebase Auth provisioning) and
-   verify role restrictions.
+4. Provision the corresponding Auth users/claims through the approved
+   school-owned process. Perform any legacy reassignment explicitly and verify
+   every role's access boundaries; never infer Owner from a legacy role.
 5. Confirm public pages show migrated published articles/settings.
 6. Only then plan Supabase decommissioning with rollback retained.

@@ -323,6 +323,7 @@ table.data td:first-child{font-weight:700;color:var(--deep)}
 /* ---------- announcement bar (backend-driven) ---------- */
 .announce-bar{background:var(--gold);color:#fff;display:flex;gap:.9em;align-items:center;justify-content:center;flex-wrap:wrap;padding:.65em 1.2em;font-size:.88rem;font-weight:700;text-align:center}
 .announce-tag{background:rgba(255,255,255,.22);padding:.25em .8em;border-radius:999px;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;font-weight:800}
+.backend-status-banner{background:#fff3d6;color:#4f3c10;border-bottom:1px solid #e7d4a0;padding:.65em 1.2em;text-align:center;font-size:.88rem;font-weight:700}
 
 /* ---------- results comparison bars ---------- */
 .bars{background:#fff;border:1px solid #EDE6D4;border-radius:var(--radius);padding:2em;box-shadow:var(--shadow-sm)}

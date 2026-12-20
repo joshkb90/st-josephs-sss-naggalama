@@ -106,7 +106,14 @@
   var backend = {
     configured: hasFirebase,
     ready: false,
+    sdkReady: false,
+    firebaseStatus: hasFirebase ? "initializing" : "unconfigured",
     workerConfigured: !!workerUrl,
+    workerStatus: workerUrl ? "configured" : "unconfigured",
+    lastSuccessfulRead: null,
+    lastError: null,
+    errorCount: 0,
+    errors: [],
     sanitize: sanitize,
     esc: esc,
     fmtDate: fmtDate,
@@ -119,7 +126,7 @@
           ctx.firestoreSdk.where("status", "==", "published"),
           ctx.firestoreSdk.where("slug", "==", slug),
           ctx.firestoreSdk.limit(5));
-        return ctx.firestoreSdk.getDocs(q).then(function (snapshot) {
+        return observeFirebaseRead("article/" + slug, ctx.firestoreSdk.getDocs(q)).then(function (snapshot) {
           var found = snapshot.docs.map(function (doc) { return normalize(doc.data()); })
             .filter(function (a) { return a.status === "published"; })[0];
           if (!found) throw new Error("This article could not be found.");
@@ -129,6 +136,68 @@
     }
   };
   window.NaggalamaBackend = backend;
+
+  function updateBackendNotice() {
+    if (!document.body) return;
+    var messages = [];
+    if (backend.firebaseStatus === "unconfigured") {
+      messages.push("Live school content is not configured; saved content is shown.");
+    } else if (backend.firebaseStatus === "degraded") {
+      messages.push("Live school content could not be loaded; saved content is shown.");
+    }
+    if (!backend.workerConfigured) messages.push("Online enquiries and portal media services are not connected.");
+    var notice = document.getElementById("backendStatusNotice");
+    if (!messages.length) {
+      if (notice) notice.remove();
+      return;
+    }
+    if (!notice) {
+      notice = document.createElement("div");
+      notice.id = "backendStatusNotice";
+      notice.className = "backend-status-banner";
+      notice.setAttribute("role", "status");
+      notice.setAttribute("aria-live", "polite");
+      var header = document.querySelector(".site-header");
+      if (header && header.parentNode) header.parentNode.insertBefore(notice, header);
+      else document.body.insertBefore(notice, document.body.firstChild);
+    }
+    notice.textContent = messages.join(" ");
+  }
+
+  function reportFirebaseFailure(operation, error) {
+    var detail = {
+      operation: operation,
+      code: error && error.code ? String(error.code) : "unknown",
+      message: error && error.message ? String(error.message).slice(0, 300) : "Unknown Firebase error."
+    };
+    backend.firebaseStatus = "degraded";
+    backend.lastError = detail;
+    backend.errorCount += 1;
+    backend.errors.push(detail);
+    if (backend.errors.length > 10) backend.errors.shift();
+    console.error("[Naggalama Firebase] " + operation + " failed (" + detail.code + "): " + detail.message);
+    window.dispatchEvent(new CustomEvent("backend-status-change", {
+      detail: { firebaseStatus: backend.firebaseStatus, workerStatus: backend.workerStatus, lastError: detail }
+    }));
+    updateBackendNotice();
+  }
+
+  function observeFirebaseRead(operation, promise) {
+    return Promise.resolve(promise).then(function (value) {
+      backend.lastSuccessfulRead = operation;
+      if (!backend.errorCount) backend.firebaseStatus = "connected";
+      window.dispatchEvent(new CustomEvent("backend-status-change", {
+        detail: { firebaseStatus: backend.firebaseStatus, workerStatus: backend.workerStatus }
+      }));
+      updateBackendNotice();
+      return value;
+    }).catch(function (error) {
+      reportFirebaseFailure(operation, error);
+      throw error;
+    });
+  }
+
+  updateBackendNotice();
 
   function init() {
     if (!hasFirebase) return;
@@ -150,6 +219,10 @@
 
     servicesPromise.then(function (ctx) {
       backend.ready = true;
+      // SDK readiness is separate from successful Firestore network reads.
+      backend.sdkReady = true;
+      backend.firebaseStatus = "sdk-ready";
+      updateBackendNotice();
       window.dispatchEvent(new CustomEvent("backend-ready"));
       var fs = ctx.firestoreSdk, db = ctx.db;
 
@@ -157,9 +230,9 @@
       function readSettings() {
         var keys = ["contact", "socials", "footer", "homepage", "announcement"];
         return Promise.all(keys.map(function (key) {
-          return fs.getDoc(fs.doc(db, "site_settings", key)).then(function (snap) {
+          return observeFirebaseRead("site_settings/" + key, fs.getDoc(fs.doc(db, "site_settings", key))).then(function (snap) {
             if (snap.exists()) settingsMap[key] = snap.data();
-          }).catch(function () {});
+          }).catch(function () { return null; });
         }));
       }
       function showAnnouncement(a) {
@@ -305,7 +378,7 @@
       readSettings().then(function () {
         applySettings(settingsMap);
         // Announcements
-        fs.getDocs(fs.query(fs.collection(db, "announcements"), fs.where("is_published", "==", true), fs.limit(20)))
+        observeFirebaseRead("announcements", fs.getDocs(fs.query(fs.collection(db, "announcements"), fs.where("is_published", "==", true), fs.limit(20))))
           .then(function (snap) {
             var now = Date.now();
             var items = snap.docs.map(function (d) { return normalize(d.data()); }).filter(function (a) {
@@ -317,7 +390,7 @@
           }).catch(function () {});
         // Published articles (merged with static fallback cards)
         if (document.getElementById("newsGrid")) {
-          fs.getDocs(fs.query(fs.collection(db, "articles"), fs.where("status", "==", "published"), fs.limit(100)))
+          observeFirebaseRead("articles", fs.getDocs(fs.query(fs.collection(db, "articles"), fs.where("status", "==", "published"), fs.limit(100))))
             .then(function (snap) {
               var rows = snap.docs.map(function (d) { return normalize(d.data()); })
                 .filter(function (a) { return a.status === "published"; })
@@ -329,8 +402,8 @@
         var galGrid = document.getElementById("homeGalleryGrid") || document.querySelector(".gal-grid");
         if (galGrid && workerUrl) {
           Promise.all([
-            fs.getDocs(fs.query(fs.collection(db, "gallery"), fs.where("status", "==", "published"), fs.where("is_published", "==", true), fs.limit(200))),
-            fs.getDocs(fs.query(fs.collection(db, "gallery_albums"), fs.where("is_published", "==", true), fs.limit(100)))
+            observeFirebaseRead("gallery", fs.getDocs(fs.query(fs.collection(db, "gallery"), fs.where("status", "==", "published"), fs.where("is_published", "==", true), fs.limit(200)))),
+            observeFirebaseRead("gallery_albums", fs.getDocs(fs.query(fs.collection(db, "gallery_albums"), fs.where("is_published", "==", true), fs.limit(100))))
           ]).then(function (res) {
             var photos = res[0].docs.map(function (d) { var data = normalize(d.data()); data.id = d.id; return data; })
               .filter(function (p) { return p.status === "published" && p.is_published === true; })
@@ -349,13 +422,15 @@
             } else renderGallery(galGrid, photos, albums, false);
           }).catch(function () {});
         }
-      }).catch(function () {});
-    }).catch(function () { /* offline or blocked: static fallback remains */ });
+      }).catch(function (error) { reportFirebaseFailure("public content initialization", error); });
+    }).catch(function (error) { reportFirebaseFailure("Firebase initialization", error); });
   }
 
   // Start immediately so backend.readyPromise is available to inline page
   // scripts (article.html) in the same tick; SDK loading itself is async.
   if (hasFirebase) {
-    try { init(); } catch (error) { /* static fallback remains */ }
+    try { init(); } catch (error) { reportFirebaseFailure("Firebase initialization", error); }
+  } else {
+    updateBackendNotice();
   }
 })();

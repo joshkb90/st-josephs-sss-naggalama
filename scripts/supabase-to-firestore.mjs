@@ -17,10 +17,8 @@ import { googleAccessToken } from "../cloudflare/worker.mjs";
 import { resolveBackupInput, resolveBackupOutput } from "./backup-paths.mjs";
 
 export const ROLE_MAPPING = Object.freeze({
-  super_admin: { role: "admin", note: "Full administrator (maps to Firebase admin)." },
-  editor: { role: "admin", note: "Editorial approval/publish maps to Firebase admin; review content permissions." },
-  teacher: { role: "teacher", note: "Standard teacher (maps to Firebase teacher)." },
-  viewer: { role: null, note: "No Firebase read-only role exists: do not auto-migrate. Provision as inactive teacher only after manual review." }
+  admin: { role: "admin", note: "Administrator access; Owner appointment remains a separate handover/bootstrap operation." },
+  editor: { role: "editor", note: "Editorial access only; no staff or sensitive settings privileges." }
 });
 
 export function mapRole(supabaseRole) {

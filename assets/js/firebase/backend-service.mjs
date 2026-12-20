@@ -34,15 +34,41 @@ export async function submitSchoolEnquiry(fields) {
   return result.ok === true;
 }
 
-export async function inviteStaffMember({ email, displayName, role = "teacher" }) {
-  await requireRole("admin");
+export async function inviteStaffMember({ email, displayName, role = "editor" }) {
+  await requireRole("owner", "admin");
   return requestSchoolBackend("staff/invite", { body: { email, displayName, role } });
 }
 
 export async function updateStaffMember({ uid, role, isActive }) {
-  await requireRole("admin");
+  await requireRole("owner", "admin");
   const body = { uid };
   if (role !== undefined) body.role = role;
   if (isActive !== undefined) body.isActive = isActive === true;
   return requestSchoolBackend("staff/update", { body });
+}
+
+export async function initiateOwnershipTransfer({ recipientUid, confirmation }) {
+  await requireRole("owner");
+  return requestSchoolBackend("ownership/transfer/initiate", {
+    body: { recipientUid, confirmation }
+  });
+}
+
+export async function completeOwnershipTransfer({ transferId, confirmation }) {
+  await requireRole("owner");
+  return requestSchoolBackend("ownership/transfer/complete", {
+    body: { transferId, confirmation }
+  });
+}
+
+export async function getOwnershipTransferStatus() {
+  await requireRole("owner");
+  return requestSchoolBackend("ownership/transfer/status", { method: "GET" });
+}
+
+export async function reconcileOwnershipTransfer({ transferId, confirmation }) {
+  await requireRole("owner");
+  return requestSchoolBackend("ownership/transfer/reconcile", {
+    body: { transferId, confirmation }
+  });
 }

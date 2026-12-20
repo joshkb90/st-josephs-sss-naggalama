@@ -9,7 +9,13 @@
   var profile = null;
   var user = null;
   var fs = null, authApi = null, cloudApi = null, backendApi = null, firebaseApp = null;
-  var ADMIN_PAGES = ["staff", "settings", "activity", "enquiries", "approvals"];
+  var PAGE_ROLES = {
+    staff: ["owner", "admin"],
+    settings: ["owner", "admin"],
+    activity: ["owner", "admin"],
+    enquiries: ["owner", "admin"],
+    approvals: ["owner", "admin"]
+  };
 
   var esc = function (s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -78,8 +84,75 @@
     else if (card) card.insertBefore(n, card.querySelector("form") || null);
     else document.body.insertBefore(n, document.body.firstChild);
   }
-  function roleLabel(r) { return { admin: "Administrator", teacher: "Teacher" }[r] || r || ""; }
-  function isAdmin() { return profile && profile.role === "admin"; }
+  function roleLabel(r) {
+    return {
+      owner: "Owner",
+      admin: "Administrator",
+      editor: "Editor"
+    }[r] || r || "";
+  }
+  function authErrorMessage(error) {
+    var code = error && error.code ? String(error.code) : "";
+    if (/invalid-credential|wrong-password|user-not-found|invalid-email/i.test(code)) {
+      return "Sign-in failed. Check your email and password, or ask the school administrator for a new invitation.";
+    }
+    if (/operation-not-allowed/i.test(code)) return "Email/password sign-in is disabled in Firebase Authentication.";
+    if (/unauthorized-domain/i.test(code)) return "This website's domain is not authorized in Firebase Authentication.";
+    if (/invalid-api-key|api-key-not-valid|project-not-found/i.test(code)) return "Firebase Authentication is not configured correctly for this website.";
+    if (/too-many-requests/i.test(code)) return "Too many sign-in attempts. Wait a few minutes and try again.";
+    if (/network-request-failed/i.test(code)) return "The sign-in service could not be reached. Check your internet connection and try again.";
+    if (/user-disabled/i.test(code)) return "This staff account has been disabled. Contact the school administrator.";
+    return "Sign-in could not be completed. Check your connection and try again. If it continues, contact the portal administrator.";
+  }
+  function reportAuthFailure(operation, error) {
+    var code = error && error.code ? String(error.code).replace(/[^A-Za-z0-9/_-]/g, "").slice(0, 80) : "unknown";
+    var rawName = error && error.name ? String(error.name) : "";
+    var name = /^[A-Za-z][A-Za-z0-9]*$/.test(rawName) ? rawName : "Error";
+    console.error("[Naggalama portal] " + operation + " failed (" + name + "/" + code + ").");
+  }
+  function reportLoginRedirect(reason) {
+    var allowedReasons = [
+      "SESSION_MISSING", "ROLE_MISSING", "PROFILE_MISSING", "PROFILE_INACTIVE",
+      "PROFILE_ROLE_MISMATCH", "OWNER_OWNERSHIP_MISMATCH"
+    ];
+    var safeReason = allowedReasons.indexOf(reason) >= 0 ? reason : "ROLE_MISSING";
+    console.warn("[Naggalama portal] Temporary diagnostic: redirecting to login.", { reason: safeReason });
+  }
+  function reportSignInStage(lastSuccessfulStage, failingStage) {
+    var allowedStages = [
+      "login-form-validated", "firebase-services", "input-validation",
+      "firebase-authentication", "forced-id-token-refresh", "verification-services",
+      "token-claims", "staff-profile-read", "owner-ownership-read",
+      "staff-role-validation", "role-rejection-signout", "sign-in-complete",
+      "ROLE_MISSING", "PROFILE_MISSING", "PROFILE_INACTIVE",
+      "PROFILE_ROLE_MISMATCH", "OWNER_OWNERSHIP_MISMATCH"
+    ];
+    var safeStage = function (stage) {
+      return allowedStages.indexOf(stage) >= 0 ? stage : "unknown-stage";
+    };
+    console.warn("[Naggalama portal] Temporary sign-in stage diagnostic.", {
+      lastSuccessfulStage: safeStage(lastSuccessfulStage),
+      failingStage: safeStage(failingStage)
+    });
+  }
+  function prepareLoginPage() {
+    if (page !== "login") return;
+    var form = $("loginForm");
+    if (form) form.addEventListener("submit", function (event) {
+      event.preventDefault();
+    }, true);
+    if (window.location.search || window.location.hash) {
+      try {
+        window.history.replaceState(null, document.title, window.location.pathname);
+      } catch (error) {
+        reportAuthFailure("login URL cleanup", error);
+      }
+    }
+  }
+  function isOwner() { return profile && profile.role === "owner"; }
+  function isAdmin() { return profile && ["owner", "admin"].indexOf(profile.role) >= 0; }
+  function isEditor() { return profile && ["owner", "admin", "editor"].indexOf(profile.role) >= 0; }
+  function canCreateContent() { return isEditor(); }
   function slugify(s) {
     return String(s || "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "article";
   }
@@ -87,11 +160,6 @@
     var cls = st === "published" ? "green" : (st === "draft" ? "" : (st === "archived" || st === "rejected" ? "red" : "gold"));
     return '<span class="chip ' + cls + '">' + esc(st) + "</span>";
   }
-  function log(action, entity, entityId, details) {
-    if (!fs) return;
-    fs.writeAuditLog(action, entity || "", entityId || "", details || {});
-  }
-
   var NAV_GROUPS = [
     { label: "Overview", items: [
       ["index.html", "Dashboard", "dashboard", "dash"],
@@ -103,12 +171,12 @@
       ["albums.html", "Albums", "albums", "albums"],
       ["announcements.html", "Announcements", "announcements", "announce"]
     ] },
-    { label: "Administration", adminOnly: true, items: [
-      ["approvals.html", "Content Approvals", "approvals", "approve"],
-      ["enquiries.html", "Contact Enquiries", "enquiries", "mail"],
-      ["staff.html", "Staff Management", "staff", "staff"],
-      ["activity.html", "Activity Logs", "activity", "log"],
-      ["settings.html", "Website Settings", "settings", "gear"]
+    { label: "Administration", items: [
+      ["approvals.html", "Content Approvals", "approvals", "approve", ["owner", "admin"]],
+      ["enquiries.html", "Contact Enquiries", "enquiries", "mail", ["owner", "admin"]],
+      ["staff.html", "Staff Management", "staff", "staff", ["owner", "admin"]],
+      ["activity.html", "Activity Logs", "activity", "log", ["owner", "admin"]],
+      ["settings.html", "Website Settings", "settings", "gear", ["owner", "admin"]]
     ] },
     { label: "Account", items: [
       ["profile.html", "My Profile", "profile", "user"],
@@ -183,17 +251,16 @@
   }
   function renderSidebar() {
     var side = $("adminSidebar"); if (!side) return;
-    var admin = isAdmin();
     var navHtml = NAV_GROUPS.map(function (group) {
-      if (group.adminOnly && !admin) return "";
-      var links = group.items.map(function (n) {
+      var links = group.items.filter(function (n) {
+        return !n[4] || n[4].indexOf(profile.role) >= 0;
+      }).map(function (n) {
         var active = page === n[2];
         return '<a href="' + n[0] + '"' + (active ? ' class="active" aria-current="page"' : "") + ">" + (ICON[n[3]] || "") + "<span>" + n[1] + "</span>" +
           (n[2] === "notifications" ? '<span id="noticeCount" class="side-badge" style="display:none"></span>' : "") + "</a>";
       }).join("");
       if (!links) return "";
-      return '<div class="side-group-label">' + group.label +
-        (group.adminOnly ? ' <span class="side-admin-tag">Admin only</span>' : "") + "</div>" + links;
+      return '<div class="side-group-label">' + group.label + "</div>" + links;
     }).join("");
     var displayName = profile ? (profile.display_name || profile.email) : "";
     var email = profile ? (profile.email || "") : "";
@@ -227,9 +294,9 @@
       Promise.all([
         fs.listStaffRecords("articles").catch(function () { return []; }),
         fs.listStaffRecords("gallery").catch(function () { return []; }),
-        fs.listStaffRecords("galleryAlbums").catch(function () { return []; }),
-        isAdmin() ? fs.listTeachers().catch(function () { return []; }) : Promise.resolve(null),
-        isAdmin() ? fs.listEnquiries().catch(function () { return []; }) : Promise.resolve(null)
+        fs.listStaffRecords("gallery_albums").catch(function () { return []; }),
+        isAdmin() ? fs.listTeachers().catch(function () { return null; }) : Promise.resolve(null),
+        isAdmin() ? fs.listEnquiries().catch(function () { return null; }) : Promise.resolve(null)
       ]).then(function (res) {
         var articles = res[0], gallery = res[1], albums = res[2], teachers = res[3], enquiries = res[4];
         $("statPublished").textContent = countBy(articles, function (a) { return a.status === "published"; });
@@ -238,8 +305,8 @@
           + countBy(gallery, function (p) { return p.status === "submitted"; });
         $("statPhotos").textContent = gallery.length;
         $("statAlbums").textContent = albums.length;
-        $("statStaff").textContent = teachers ? countBy(teachers, function (t) { return t.is_active === true; }) : "—";
-        $("statEnquiries").textContent = enquiries ? countBy(enquiries, function (e) { return e.status === "pending"; }) : "—";
+        $("statStaff").textContent = teachers === null ? "Unavailable" : (teachers ? countBy(teachers, function (t) { return t.is_active === true; }) : "—");
+        $("statEnquiries").textContent = enquiries === null ? "Unavailable" : (enquiries ? countBy(enquiries, function (e) { return e.status === "pending"; }) : "—");
       });
       if (isAdmin()) {
         fs.listAuditLogs(8).then(function (items) {
@@ -248,7 +315,7 @@
             : "<p class='muted'>No activity yet.</p>";
         }).catch(function () { $("recentActivity").innerHTML = "<p class='muted'>Activity could not be loaded.</p>"; });
       } else {
-        $("recentActivity").innerHTML = "<p class='muted'>Administrators only.</p>";
+        $("recentActivity").innerHTML = "<p class='muted'>Activity logs are available to Administrators and Owners.</p>";
       }
       fs.listStaffRecords("announcements").then(function (items) {
         items = items.sort(function (a, b) { return millis(b.created_at) - millis(a.created_at); }).slice(0, 5);
@@ -259,13 +326,15 @@
       fs.listOwnNotifications(5).then(function (items) {
         $("recentNotifications").innerHTML = items.length
           ? "<ul>" + items.map(function (n) { return "<li>" + esc(n.message || "Notification") + " · " + fmtDate(n.created_at) + (n.read_at ? "" : " <strong>(new)</strong>") + "</li>"; }).join("") + "</ul>"
-          : "<p class='muted'>No notifications yet.</p>";
+          : "<p class='muted'>Notifications will appear here when an authorized system workflow is enabled.</p>";
       }).catch(function () { $("recentNotifications").innerHTML = "<p class='muted'>Notifications could not be loaded.</p>"; });
     },
 
     articles: function () {
       var listEl = $("articleList"), formEl = $("articleFormWrap"), statusFilter = "all";
       var editingId = null, cached = [];
+      $("newArticleBtn").hidden = !canCreateContent();
+      if (!canCreateContent()) $("newArticleBtn").setAttribute("aria-hidden", "true");
       function load() {
         fs.listStaffRecords("articles").then(function (rows) {
           cached = rows.sort(function (a, b) { return millis(b.updated_at || b.created_at) - millis(a.updated_at || a.created_at); });
@@ -273,20 +342,22 @@
           if (!shown.length) { listEl.innerHTML = '<div class="empty">No articles in this view yet.</div>'; return; }
           listEl.innerHTML = shown.map(function (a) {
             var own = a.author_id === user.uid;
-            var canEdit = isAdmin() || (own && ["draft", "submitted", "changes_requested", "rejected"].indexOf(a.status) >= 0);
+            var canEdit = isAdmin() || (own && ["draft", "changes_requested", "rejected"].indexOf(a.status) >= 0);
             var canSubmit = own && ["draft", "changes_requested", "rejected"].indexOf(a.status) >= 0;
             var canDelete = isAdmin() || (own && ["draft", "rejected", "archived"].indexOf(a.status) >= 0);
+            var canArchive = isAdmin() || (isEditor() && own && ["draft", "changes_requested", "rejected"].indexOf(a.status) >= 0);
             return '<div class="panel" style="display:flex;gap:1em;align-items:flex-start;flex-wrap:wrap;justify-content:space-between">' +
               '<div style="min-width:220px;flex:1"><strong>' + esc(a.title) + "</strong> " + statusChip(a.status) +
               '<div style="font-size:.85rem;color:var(--grey)">' + esc(a.category || "") + " · " + esc(a.slug || "") + " · " + fmtDate(a.updated_at) + "</div></div>" +
               '<div class="actions" style="margin-top:0">' +
               '<button class="btn btn-outline btn-sm" data-act="preview" data-id="' + a.id + '">Preview</button>' +
+              (isEditor() ? '<button class="btn btn-outline btn-sm" data-act="history" data-id="' + a.id + '">History</button>' : "") +
               (canEdit ? '<button class="btn btn-outline btn-sm" data-act="edit" data-id="' + a.id + '">Edit</button>' : "") +
               (canSubmit ? '<button class="btn btn-primary btn-sm" data-act="submit" data-id="' + a.id + '">Submit for approval</button>' : "") +
               (isAdmin() && ["submitted", "under_review"].indexOf(a.status) >= 0 ? '<button class="btn btn-gold btn-sm" data-act="approve" data-id="' + a.id + '">Approve</button>' : "") +
-              (isAdmin() && a.status === "approved" ? '<button class="btn btn-primary btn-sm" data-act="publish" data-id="' + a.id + '">Publish</button>' : "") +
+              (isAdmin() && (a.status === "approved" || (isOwner() && a.status !== "published")) ? '<button class="btn btn-primary btn-sm" data-act="publish" data-id="' + a.id + '">Publish</button>' : "") +
               (isAdmin() && a.status === "published" ? '<button class="btn btn-outline btn-sm" data-act="unpublish" data-id="' + a.id + '">Unpublish</button>' : "") +
-              (isAdmin() && a.status !== "archived" ? '<button class="btn btn-outline btn-sm" data-act="archive" data-id="' + a.id + '">Archive</button>' : (isAdmin() ? '<button class="btn btn-outline btn-sm" data-act="restore" data-id="' + a.id + '">Restore</button>' : "")) +
+              (canArchive && a.status !== "archived" ? '<button class="btn btn-outline btn-sm" data-act="archive" data-id="' + a.id + '">Archive</button>' : (isEditor() && own && a.status === "archived" ? '<button class="btn btn-outline btn-sm" data-act="restore" data-id="' + a.id + '">Restore</button>' : "")) +
               (canDelete ? '<button class="btn btn-danger btn-sm" data-act="delete" data-id="' + a.id + '">Delete</button>' : "") +
               "</div></div>";
           }).join("");
@@ -298,15 +369,16 @@
       function act(action, id) {
         if (action === "edit") return openEditor(id);
         if (action === "preview") return preview(id);
+        if (action === "history") return showHistory(id);
         if (action === "delete" && !confirm("Delete this article permanently? This cannot be undone.")) return;
         var run;
-        if (action === "submit") run = fs.submitArticle(id).then(function () { return fs.writeAuditLog("article_submit", "article", id, {}); });
-        else if (action === "delete") run = fs.deleteArticle(id).then(function () { return fs.writeAuditLog("article_delete", "article", id, {}); });
-        else if (action === "approve") run = fs.moderateArticle(id, "approve").then(function () { return fs.writeAuditLog("article_approve", "article", id, {}); });
-        else if (action === "publish") run = fs.moderateArticle(id, "publish").then(function () { return fs.writeAuditLog("article_publish", "article", id, {}); });
-        else if (action === "unpublish") run = fs.moderateArticle(id, "unpublish").then(function () { return fs.writeAuditLog("article_unpublish", "article", id, {}); });
-        else if (action === "archive") run = fs.moderateArticle(id, "archive").then(function () { return fs.writeAuditLog("article_archive", "article", id, {}); });
-        else if (action === "restore") run = fs.moderateArticle(id, "restore").then(function () { return fs.writeAuditLog("article_restore", "article", id, {}); });
+        if (action === "submit") run = fs.submitArticle(id);
+        else if (action === "delete") run = fs.deleteArticle(id);
+        else if (action === "approve") run = fs.moderateArticle(id, "approve");
+        else if (action === "publish") run = fs.moderateArticle(id, "publish");
+        else if (action === "unpublish") run = fs.moderateArticle(id, "unpublish");
+        else if (action === "archive") run = fs.moderateArticle(id, "archive");
+        else if (action === "restore") run = fs.moderateArticle(id, "restore");
         if (!run) return;
         run.then(function () { toast("Article updated."); load(); })
           .catch(function (e) { toast(e.message || "The article could not be updated.", true); });
@@ -317,8 +389,22 @@
         $("previewBody").innerHTML = "<h2>" + esc(article.title) + '</h2><div class="article-body">' + sanitizeArticle(article.content || "") + "</div>";
         $("previewModal").classList.add("open");
       }
+      function showHistory(id) {
+        var article = cached.find(function (a) { return a.id === id; });
+        if (!article) return toast("Article not found. Reload the list.", true);
+        fs.listArticleRevisions(id).then(function (revisions) {
+          var body = revisions.length ? revisions.map(function (revision, index) {
+            return "<details" + (index === 0 ? " open" : "") + '><summary>Saved ' + esc(fmtDate(revision.created_at)) +
+              " · " + esc(revision.edited_by || "Staff") + "</summary><div class=\"article-body\">" +
+              sanitizeArticle(revision.content || "") + "</div></details>";
+          }).join("") : '<p class="muted">No saved revisions are available for this article.</p>';
+          $("previewBody").innerHTML = "<h2>Revision history: " + esc(article.title) + "</h2>" + body;
+          $("previewModal").classList.add("open");
+        }).catch(function (error) { toast(error.message || "Revision history could not be loaded.", true); });
+      }
       $("previewClose").addEventListener("click", function () { $("previewModal").classList.remove("open"); });
       function openEditor(id) {
+        if (!canCreateContent()) return toast("Your staff role cannot edit content.", true);
         editingId = id || null;
         formEl.style.display = "";
         var ed = $("rtEditor");
@@ -354,6 +440,7 @@
       });
       $("artFilter").addEventListener("change", function () { statusFilter = this.value; load(); });
       function save(submitAfter) {
+        if (!canCreateContent()) return toast("Your staff role cannot edit content.", true);
         var title = $("afTitle").value.trim();
         if (!title) return toast("Title is required.", true);
         var payload = {
@@ -364,11 +451,15 @@
         if (payload.content.replace(/<[^>]*>/g, "").trim().length === 0) return toast("Write some article content before saving.", true);
         fs.saveArticle(payload, editingId).then(function (saved) {
           var id = editingId || saved.id;
-          return fs.addArticleRevision(id, payload).catch(function () {}).then(function () {
-            return submitAfter ? fs.submitArticle(id) : null;
-          }).then(function () {
-            log(submitAfter ? "article_submit" : "article_save", "article", id, {});
-            toast(submitAfter ? "Saved and submitted for approval." : "Article saved.");
+          return fs.addArticleRevision(id, payload).then(function () { return true; }).catch(function (error) {
+            console.error("[Naggalama portal] Article revision could not be saved (" + (error && error.code || "unknown") + ").");
+            return false;
+          }).then(function (revisionSaved) {
+            return (submitAfter ? fs.submitArticle(id) : Promise.resolve()).then(function () { return revisionSaved; });
+          }).then(function (revisionSaved) {
+            toast(revisionSaved
+              ? (submitAfter ? "Saved and submitted for approval." : "Article saved.")
+              : (submitAfter ? "Article submitted, but its revision was not recorded." : "Article saved, but its revision was not recorded."), !revisionSaved);
             formEl.style.display = "none"; editingId = null; load();
           });
         }).catch(function (e) { toast(e.message || "The article could not be saved.", true); });
@@ -444,7 +535,6 @@
         }
         if (!run) return;
         run.then(function () {
-          log("review_" + action, kind, id, {});
           toast("Recorded: " + action.replace(/_/g, " ") + ".");
           load();
         }).catch(function (e) { toast(e.message || "The review could not be saved.", true); });
@@ -455,9 +545,9 @@
     gallery: function () {
       if (!window.NaggalamaGalleryAdmin) return toast("Gallery tools could not be loaded. Refresh the page and try again.", true);
       window.NaggalamaGalleryAdmin.init({
-        user: user, profile: profile, toast: toast, esc: esc, log: log,
+        user: user, profile: profile, toast: toast, esc: esc,
         listGallery: function () { return fs.listStaffRecords("gallery"); },
-        listAlbums: function () { return fs.listStaffRecords("galleryAlbums"); },
+        listAlbums: function () { return fs.listStaffRecords("gallery_albums"); },
         saveGalleryRecord: fs.saveGalleryRecord,
         submitGalleryRecord: fs.submitGalleryRecord,
         reviewGalleryRecord: fs.reviewGalleryRecord,
@@ -482,7 +572,7 @@
               '<div><strong>' + esc(n.message || "Notification") + '</strong><div style="color:var(--grey);font-size:.85rem">' + fmtDate(n.created_at) + (n.read_at ? " · Read" : " · New") + "</div></div>" +
               '<div class="actions" style="margin:0">' + (href ? '<a class="btn btn-outline btn-sm" href="' + esc(href) + '">Open</a>' : "") +
               (!n.read_at ? '<button class="btn btn-primary btn-sm" data-id="' + n.id + '">Mark read</button>' : "") + "</div></div>";
-          }).join("") : '<div class="empty">You have no notifications.</div>';
+          }).join("") : '<div class="empty">Notifications will appear here when an authorized system workflow is enabled.</div>';
           $("notificationList").querySelectorAll("button[data-id]").forEach(function (b) {
             b.addEventListener("click", function () {
               fs.markNotificationRead(b.dataset.id).then(load).catch(function (e) { toast(e.message || "The notification could not be updated.", true); });
@@ -495,18 +585,28 @@
 
     albums: function () {
       var editing = null, cachedAlbums = [];
+      $("newAlbumBtn").hidden = !canCreateContent();
+      if (!canCreateContent()) $("alFormWrap").hidden = true;
       function load() {
-        fs.listStaffRecords("galleryAlbums").then(function (rows) {
+        fs.listStaffRecords("gallery_albums").then(function (rows) {
           cachedAlbums = rows.sort(function (a, b) { return (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0); });
           $("albumList").innerHTML = cachedAlbums.length ? cachedAlbums.map(function (a) {
-            var own = a.created_by === user.uid;
-            var canEdit = isAdmin() || (own && !a.is_published);
-            var canDelete = isAdmin() || (own && !a.is_published);
+            var status = a.status || (a.is_published ? "published" : "draft");
+            var editorOwned = a.created_by === user.uid;
+            var editorDraft = editorOwned && ["draft", "changes_requested", "rejected"].indexOf(status) >= 0;
+            var canEdit = isAdmin() || editorDraft;
+            var canDelete = isAdmin() || (editorOwned && status !== "published");
             return '<div class="panel" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:1em"><div><strong>' + esc(a.name) + "</strong> " +
-              statusChip(a.is_published ? "published" : "draft") +
+              statusChip(status) +
               '<div style="font-size:.85rem;color:var(--grey)">' + esc(a.description || "") + "</div></div>" +
               '<div class="actions" style="margin-top:0">' + (canEdit ? '<button class="btn btn-outline btn-sm" data-act="edit" data-id="' + a.id + '">Edit</button>' : "") +
-              (isAdmin() ? '<button class="btn btn-gold btn-sm" data-act="toggle" data-id="' + a.id + '">' + (a.is_published ? "Unpublish" : "Publish") + "</button>" : "") +
+              (editorDraft ? '<button class="btn btn-outline btn-sm" data-act="submit" data-id="' + a.id + '">Submit for approval</button>' : "") +
+              (isAdmin() && status === "submitted" ? '<button class="btn btn-outline btn-sm" data-act="under_review" data-id="' + a.id + '">Start review</button>' : "") +
+              (isAdmin() && ["submitted", "under_review"].indexOf(status) >= 0 ? '<button class="btn btn-gold btn-sm" data-act="approve" data-id="' + a.id + '">Approve</button>' : "") +
+              (isAdmin() && ["submitted", "under_review"].indexOf(status) >= 0 ? '<button class="btn btn-outline btn-sm" data-act="request_changes" data-id="' + a.id + '">Request changes</button>' : "") +
+              (isAdmin() && ["submitted", "under_review"].indexOf(status) >= 0 ? '<button class="btn btn-danger btn-sm" data-act="reject" data-id="' + a.id + '">Reject</button>' : "") +
+              (isAdmin() && status === "approved" || isOwner() && status !== "published" ? '<button class="btn btn-gold btn-sm" data-act="publish" data-id="' + a.id + '">Publish</button>' : "") +
+              (isAdmin() && status === "published" ? '<button class="btn btn-outline btn-sm" data-act="unpublish" data-id="' + a.id + '">Unpublish</button>' : "") +
               (canDelete ? '<button class="btn btn-danger btn-sm" data-act="delete" data-id="' + a.id + '">Delete</button>' : "") + "</div></div>";
           }).join("") : '<div class="empty">No albums yet.</div>';
           $("albumList").querySelectorAll("button[data-act]").forEach(function (b) {
@@ -515,6 +615,7 @@
         }).catch(function (e) { toast(e.message || "Albums could not be loaded.", true); });
       }
       function act(action, id) {
+        if (!canCreateContent()) return toast("Your staff role cannot manage albums.", true);
         if (action === "edit") {
           var album = cachedAlbums.find(function (a) { return a.id === id; });
           if (!album) return toast("Album not found. Reload the list.", true);
@@ -522,19 +623,23 @@
           return;
         }
         if (action === "delete" && !confirm("Delete this album? Photos in it will stay in the gallery unfiled.")) return;
-        if (action === "toggle") {
-          var current = cachedAlbums.find(function (a) { return a.id === id; });
-          if (!current) return;
-          fs.setGalleryAlbumPublished(id, !current.is_published).then(function () {
-            log("album_toggle", "album", id, {}); toast("Album updated."); load();
-          }).catch(function (e) { toast(e.message || "The album could not be updated.", true); });
+        var current = cachedAlbums.find(function (a) { return a.id === id; });
+        if (!current) return;
+        var workflow = action === "submit" ? fs.submitGalleryAlbum(id)
+          : ["under_review", "approve", "unpublish", "request_changes", "reject"].indexOf(action) >= 0
+            ? fs.reviewGalleryAlbum(id, action)
+            : action === "publish" ? fs.publishGalleryAlbum(id) : null;
+        if (workflow) {
+          workflow.then(function () { toast("Album workflow updated."); load(); })
+            .catch(function (e) { toast(e.message || "The album could not be updated.", true); });
           return;
         }
-        fs.deleteGalleryAlbum(id).then(function () { log("delete_album", "album", id, {}); toast("Album deleted."); load(); })
+        fs.deleteGalleryAlbum(id).then(function () { toast("Album deleted."); load(); })
           .catch(function (e) { toast(e.message || "The album could not be deleted.", true); });
       }
       $("newAlbumBtn").addEventListener("click", function () { editing = null; $("alName").value = ""; $("alDesc").value = ""; $("alFormWrap").style.display = ""; });
       $("saveAlbumBtn").addEventListener("click", function () {
+        if (!canCreateContent()) return toast("Your staff role cannot manage albums.", true);
         var name = $("alName").value.trim(); if (!name) return toast("Name is required.", true);
         var payload = { name: name, description: $("alDesc").value.trim(), slug: slugify(name) };
         var run = editing ? fs.updateGalleryAlbum(editing, payload) : fs.createGalleryAlbum(payload);
@@ -546,18 +651,28 @@
 
     announcements: function () {
       var editing = null, cached = [];
+      $("newAnnBtn").hidden = !canCreateContent();
+      if (!canCreateContent()) $("anFormWrap").hidden = true;
       function load() {
         fs.listStaffRecords("announcements").then(function (rows) {
           cached = rows.sort(function (a, b) { return millis(b.created_at) - millis(a.created_at); });
           $("annList").innerHTML = cached.length ? cached.map(function (a) {
-            var own = a.created_by === user.uid;
-            var canEdit = isAdmin() || (own && !a.is_published);
-            var canDelete = isAdmin() || (own && !a.is_published);
+            var status = a.status || (a.is_published ? "published" : "draft");
+            var editorOwned = a.created_by === user.uid;
+            var editorDraft = editorOwned && ["draft", "changes_requested", "rejected"].indexOf(status) >= 0;
+            var canEdit = isAdmin() || editorDraft;
+            var canDelete = isAdmin() || (editorOwned && status !== "published");
             return '<div class="panel" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:1em"><div><strong>' + esc(a.title) + "</strong> " +
-              '<span class="chip">' + esc(a.kind || "notice") + "</span> " + statusChip(a.is_published ? "published" : "draft") +
+              '<span class="chip">' + esc(a.kind || "notice") + "</span> " + statusChip(status) +
               '<div style="font-size:.85rem;color:var(--grey)">' + esc(a.body || "") + "</div></div>" +
               '<div class="actions" style="margin-top:0">' + (canEdit ? '<button class="btn btn-outline btn-sm" data-act="edit" data-id="' + a.id + '">Edit</button>' : "") +
-              (isAdmin() ? '<button class="btn btn-gold btn-sm" data-act="toggle" data-id="' + a.id + '">' + (a.is_published ? "Unpublish" : "Publish") + "</button>" : "") +
+              (editorDraft ? '<button class="btn btn-outline btn-sm" data-act="submit" data-id="' + a.id + '">Submit for approval</button>' : "") +
+              (isAdmin() && status === "submitted" ? '<button class="btn btn-outline btn-sm" data-act="under_review" data-id="' + a.id + '">Start review</button>' : "") +
+              (isAdmin() && ["submitted", "under_review"].indexOf(status) >= 0 ? '<button class="btn btn-gold btn-sm" data-act="approve" data-id="' + a.id + '">Approve</button>' : "") +
+              (isAdmin() && ["submitted", "under_review"].indexOf(status) >= 0 ? '<button class="btn btn-outline btn-sm" data-act="request_changes" data-id="' + a.id + '">Request changes</button>' : "") +
+              (isAdmin() && ["submitted", "under_review"].indexOf(status) >= 0 ? '<button class="btn btn-danger btn-sm" data-act="reject" data-id="' + a.id + '">Reject</button>' : "") +
+              (isAdmin() && status === "approved" || isOwner() && status !== "published" ? '<button class="btn btn-gold btn-sm" data-act="publish" data-id="' + a.id + '">Publish</button>' : "") +
+              (isAdmin() && status === "published" ? '<button class="btn btn-outline btn-sm" data-act="unpublish" data-id="' + a.id + '">Unpublish</button>' : "") +
               (canDelete ? '<button class="btn btn-danger btn-sm" data-act="delete" data-id="' + a.id + '">Delete</button>' : "") + "</div></div>";
           }).join("") : '<div class="empty">No announcements yet.</div>';
           $("annList").querySelectorAll("button[data-act]").forEach(function (b) {
@@ -566,6 +681,7 @@
         }).catch(function (e) { toast(e.message || "Announcements could not be loaded.", true); });
       }
       function act(action, id) {
+        if (!canCreateContent()) return toast("Your staff role cannot manage announcements.", true);
         if (action === "edit") {
           var a = cached.find(function (x) { return x.id === id; });
           if (!a) return toast("Announcement not found. Reload the list.", true);
@@ -577,21 +693,23 @@
           return;
         }
         if (action === "delete" && !confirm("Delete this announcement?")) return;
-        if (action === "toggle") {
-          var current = cached.find(function (x) { return x.id === id; });
-          if (!current) return;
-          fs.setAnnouncementPublished(id, !current.is_published).then(function () {
-            log("announcement_toggle", "announcement", id, {}); toast("Announcement updated."); load();
-          }).catch(function (e) { toast(e.message || "The announcement could not be updated.", true); });
+        var workflow = action === "submit" ? fs.submitAnnouncement(id)
+          : ["under_review", "approve", "unpublish", "request_changes", "reject"].indexOf(action) >= 0
+            ? fs.reviewAnnouncement(id, action)
+            : action === "publish" ? fs.publishAnnouncement(id) : null;
+        if (workflow) {
+          workflow.then(function () { toast("Announcement workflow updated."); load(); })
+            .catch(function (e) { toast(e.message || "The announcement could not be updated.", true); });
           return;
         }
-        fs.deleteAnnouncement(id).then(function () { log("delete_announcement", "announcement", id, {}); toast("Announcement deleted."); load(); })
+        fs.deleteAnnouncement(id).then(function () { toast("Announcement deleted."); load(); })
           .catch(function (e) { toast(e.message || "The announcement could not be deleted.", true); });
       }
       $("newAnnBtn").addEventListener("click", function () {
         editing = null; $("anTitle").value = ""; $("anBody").value = ""; $("anStart").value = ""; $("anExpire").value = ""; $("anFormWrap").style.display = "";
       });
       $("saveAnnBtn").addEventListener("click", function () {
+        if (!canCreateContent()) return toast("Your staff role cannot manage announcements.", true);
         var title = $("anTitle").value.trim(); if (!title) return toast("Title is required.", true);
         if (title.length > 180 || $("anBody").value.trim().length < 1 || $("anBody").value.length > 3000) return toast("Keep the title under 180 characters and message under 3,000 characters.", true);
         if ($("anStart").value && $("anExpire").value && new Date($("anExpire").value) <= new Date($("anStart").value)) return toast("Expiry must be after the start date.", true);
@@ -610,7 +728,8 @@
     enquiries: function () {
       var cached = [], staff = [];
       function loadStaff() {
-        return fs.listTeachers().then(function (rows) { staff = rows.filter(function (t) { return t.is_active === true; }); }).catch(function () { staff = []; });
+        if (!isAdmin()) return Promise.resolve();
+        return fs.listTeachers().then(function (rows) { staff = rows.filter(function (t) { return t.is_active === true; }); });
       }
       function render() {
         var q = ($("enqSearch").value || "").toLowerCase(), st = $("enqStatus").value, from = $("enqFrom").value;
@@ -628,13 +747,13 @@
             "<p style='margin:.6em 0'>" + esc(e.message) + "</p>" +
             '<textarea id="notes-' + e.id + '" rows="2" maxlength="5000" placeholder="Internal notes" style="width:100%;border:1.5px solid var(--sky);border-radius:10px;padding:.55em .9em">' + esc(e.internal_notes || "") + "</textarea>" +
             '<div style="display:flex;gap:.6em;flex-wrap:wrap;margin-top:.7em;align-items:center">' +
-            '<select id="assign-' + e.id + '" style="border:1.5px solid var(--sky);border-radius:10px;padding:.5em .8em"><option value="">Unassigned</option>' +
-            staff.map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === e.assigned_to ? " selected" : "") + ">" + esc(s.display_name || s.email) + "</option>"; }).join("") + "</select>" +
+            (isAdmin() ? '<select id="assign-' + e.id + '" style="border:1.5px solid var(--sky);border-radius:10px;padding:.5em .8em"><option value="">Unassigned</option>' +
+            staff.map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === e.assigned_to ? " selected" : "") + ">" + esc(s.display_name || s.email) + "</option>"; }).join("") + "</select>" : "") +
             '<button class="btn btn-primary btn-sm" data-act="save" data-id="' + e.id + '">Save</button>' +
             '<button class="btn btn-gold btn-sm" data-act="resolved" data-id="' + e.id + '">Mark resolved</button>' +
             '<button class="btn btn-outline btn-sm" data-act="pending" data-id="' + e.id + '">Mark pending</button>' +
             '<button class="btn btn-outline btn-sm" data-act="archived" data-id="' + e.id + '">Archive</button>' +
-            '<button class="btn btn-danger btn-sm" data-act="delete" data-id="' + e.id + '">Delete</button></div></div>';
+            (isAdmin() ? '<button class="btn btn-danger btn-sm" data-act="delete" data-id="' + e.id + '">Delete</button>' : "") + "</div></div>";
         }).join("") : '<div class="empty">No enquiries match.</div>';
         $("enqList").querySelectorAll("button[data-act]").forEach(function (b) {
           b.addEventListener("click", function () { act(b.getAttribute("data-act"), b.getAttribute("data-id")); });
@@ -649,15 +768,16 @@
       function act(action, id) {
         if (action === "delete" && !confirm("Delete this enquiry permanently?")) return;
         if (action === "delete") {
-          fs.deleteEnquiry(id).then(function () { log("enquiry_delete", "enquiry", id, {}); toast("Enquiry deleted."); load(); })
+          fs.deleteEnquiry(id).then(function () { toast("Enquiry deleted."); load(); })
             .catch(function (e) { toast(e.message || "The enquiry could not be deleted.", true); });
           return;
         }
         var notesEl = $("notes-" + id), assignEl = $("assign-" + id);
-        var updates = { internal_notes: notesEl ? notesEl.value.trim() : "", assigned_to: assignEl ? assignEl.value || null : null };
+        var updates = { internal_notes: notesEl ? notesEl.value.trim() : "" };
+        if (isAdmin()) updates.assigned_to = assignEl ? assignEl.value || null : null;
         if (action !== "save") updates.status = action;
         fs.updateEnquiry(id, updates).then(function () {
-          log("enquiry_" + action, "enquiry", id, {}); toast("Enquiry updated."); load();
+          toast("Enquiry updated."); load();
         }).catch(function (e) { toast(e.message || "The enquiry could not be updated.", true); });
       }
       ["enqSearch", "enqStatus", "enqFrom"].forEach(function (id) {
@@ -668,27 +788,143 @@
 
     staff: function () {
       var invite = $("inviteStaffBtn");
+      var staffRole = $("staffRole");
+      var ownershipTransferBound = false;
+      var assignableRoles = isOwner() ? ["admin", "editor"] : ["editor"];
+      staffRole.innerHTML = assignableRoles.map(function (role) {
+        return '<option value="' + role + '">' + esc(roleLabel(role)) + "</option>";
+      }).join("");
       if (invite) invite.addEventListener("click", function () {
         var email = $("staffEmail").value.trim(), name = $("staffName").value.trim(), role = $("staffRole").value;
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || name.length < 2) return toast("Enter a valid staff name and email address.", true);
         invite.disabled = true; invite.textContent = "Sending invitation…";
-        backendApi.inviteStaffMember({ email: email, displayName: name, role: role }).then(function () {
-          toast("Staff invitation sent to " + email + ".");
+        backendApi.inviteStaffMember({ email: email, displayName: name, role: role }).then(function (result) {
+          toast(result.auditLogged === false
+            ? "Invitation sent, but its activity record could not be saved."
+            : "Staff invitation sent to " + email + ".", result.auditLogged === false);
           $("staffName").value = ""; $("staffEmail").value = ""; loadStaff();
         }).catch(function (e) {
           toast(e.message || "The invitation could not be sent.", true);
         }).finally(function () { invite.disabled = false; invite.textContent = "Send invitation"; });
       });
+      function showOwnershipStatus(message) {
+        var status = $("ownershipStatus");
+        status.textContent = message;
+        status.hidden = false;
+      }
+      function withRecentOwnerAuth(passwordField, button, work) {
+        var password = $(passwordField).value;
+        if (!password) return toast("Enter your current password to continue.", true);
+        button.disabled = true;
+        authApi.reauthenticateCurrentUser(password).then(work).catch(function (error) {
+          toast(error.message || "The ownership operation could not be completed.", true);
+        }).finally(function () {
+          $(passwordField).value = "";
+          button.disabled = false;
+        });
+      }
+      function loadOwnershipTransfer() {
+        if (!isOwner()) return;
+        var panel = $("ownershipPanel");
+        panel.hidden = false;
+        if (!ownershipTransferBound) {
+        $("ownershipStartBtn").addEventListener("click", function () {
+          var recipientUid = $("ownershipRecipient").value;
+          var confirmation = $("ownershipStartConfirmation").value.trim();
+          if (!recipientUid) return toast("Select an active Administrator.", true);
+          if (confirmation !== "INITIATE OWNERSHIP TRANSFER") return toast("Type the requested confirmation exactly.", true);
+          withRecentOwnerAuth("ownershipStartPassword", $("ownershipStartBtn"), function () {
+            return backendApi.initiateOwnershipTransfer({
+              recipientUid: recipientUid, confirmation: confirmation
+            }).then(function (result) {
+              $("ownershipStart").hidden = true;
+              $("ownershipComplete").hidden = false;
+              $("ownershipPendingDescription").textContent =
+                "Handover " + result.transferId + " is pending for " + result.recipientUid +
+                " and expires at " + new Date(result.expiresAt).toLocaleString() + ".";
+              $("ownershipCompleteBtn").dataset.transferId = result.transferId;
+              showOwnershipStatus("Initiation recorded. Complete the handover within the expiry window.");
+            });
+          });
+        });
+        $("ownershipCompleteBtn").addEventListener("click", function () {
+          var confirmation = $("ownershipCompleteConfirmation").value.trim();
+          if (confirmation !== "COMPLETE OWNERSHIP TRANSFER") return toast("Type the requested confirmation exactly.", true);
+          withRecentOwnerAuth("ownershipCompletePassword", $("ownershipCompleteBtn"), function () {
+            return backendApi.completeOwnershipTransfer({
+              transferId: $("ownershipCompleteBtn").dataset.transferId,
+              confirmation: confirmation
+            }).then(function (result) {
+              toast(result.claimsSynced
+                ? "Ownership transferred. Your account is now an Administrator."
+                : "Ownership transferred. The new Owner must sign in and retry claim synchronization.", !result.claimsSynced);
+              return user.getIdToken(true).then(function () { window.location.reload(); });
+            });
+          });
+        });
+        $("ownershipRepairBtn").addEventListener("click", function () {
+          var confirmation = $("ownershipRepairConfirmation").value.trim();
+          if (confirmation !== "REPAIR OWNERSHIP CLAIMS") return toast("Type the requested confirmation exactly.", true);
+          withRecentOwnerAuth("ownershipRepairPassword", $("ownershipRepairBtn"), function () {
+            return backendApi.reconcileOwnershipTransfer({
+              transferId: $("ownershipRepairBtn").dataset.transferId,
+              confirmation: confirmation
+            }).then(function () {
+              $("ownershipReconcile").hidden = true;
+              showOwnershipStatus("Ownership claim synchronization is complete.");
+              toast("The previous Owner's Administrator claim was synchronized.");
+            });
+          });
+        });
+        ownershipTransferBound = true;
+        }
+        backendApi.getOwnershipTransferStatus().then(function (state) {
+          if (state.pending) {
+            $("ownershipStart").hidden = true;
+            $("ownershipComplete").hidden = false;
+            $("ownershipCompleteBtn").dataset.transferId = state.transferId;
+            $("ownershipPendingDescription").textContent =
+              "Handover " + state.transferId + " is pending for " + state.recipientUid +
+              " and expires at " + new Date(state.expiresAt).toLocaleString() + ".";
+            showOwnershipStatus("A handover is pending. Complete it or allow it to expire.");
+          } else if (state.claimSyncPending) {
+            $("ownershipStart").hidden = true;
+            $("ownershipReconcile").hidden = false;
+            $("ownershipRepairBtn").dataset.transferId = state.transferId;
+            $("ownershipReconcileDescription").textContent =
+              "The previous Owner's claim still needs synchronization. Previous account: " + state.previousOwnerUid + ".";
+            showOwnershipStatus("Ownership has transferred; finish the recorded claim repair.");
+          }
+        }).catch(function (error) {
+          showOwnershipStatus(error.message || "Ownership status could not be loaded.");
+        });
+      }
       function loadStaff() {
         fs.listTeachers().then(function (rows) {
+          var recipient = $("ownershipRecipient");
+          if (isOwner() && recipient) {
+            var admins = rows.filter(function (row) { return row.role === "admin" && row.is_active === true && row.id !== user.uid; });
+            recipient.innerHTML = '<option value="">Select an active Administrator</option>' +
+              admins.map(function (row) {
+                return '<option value="' + esc(row.id) + '">' + esc(row.display_name || row.email) + "</option>";
+              }).join("");
+            if (!admins.length) recipient.innerHTML = '<option value="">No eligible Administrator is available</option>';
+          }
           $("staffList").innerHTML = rows.sort(function (a, b) { return millis(a.created_at) - millis(b.created_at); }).map(function (p) {
             var self = p.id === user.uid;
+            var legacyRole = !["owner", "admin", "editor"].includes(p.role);
+            var canManage = !self && (isOwner() ? p.role !== "owner" : p.role === "editor");
+            var roleOptions = isOwner() ? ["admin", "editor"] : ["editor"];
+            var legacyOption = legacyRole
+              ? '<option value="' + esc(p.role) + '" selected disabled>Legacy role — reassign explicitly</option>'
+              : "";
             return '<div class="panel" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:1em;align-items:center"><div><strong>' + esc(p.display_name || p.email) + '</strong> <span style="color:var(--grey);font-size:.88rem">' + esc(p.email) + "</span>" +
-              '<div style="font-size:.85rem">' + esc(roleLabel(p.role)) + (p.is_active ? "" : ' · <span style="color:var(--danger);font-weight:800">deactivated</span>') + "</div></div>" +
-              '<div style="display:flex;gap:.6em;align-items:center"><select id="role-' + p.id + '"' + (self ? " disabled" : "") + ' style="border:1.5px solid var(--sky);border-radius:10px;padding:.55em .8em">' +
-              ["teacher", "admin"].map(function (role) { return '<option value="' + role + '"' + (role === p.role ? " selected" : "") + ">" + roleLabel(role) + "</option>"; }).join("") + "</select>" +
-              (self ? "" : '<button class="btn btn-primary btn-sm" data-act="role" data-id="' + p.id + '">Save role</button>') +
-              (self ? "" : '<button class="btn btn-outline btn-sm" data-act="toggle" data-id="' + p.id + '">' + (p.is_active ? "Deactivate" : "Activate") + "</button>") +
+              '<div style="font-size:.85rem">' + esc(legacyRole ? "Legacy role: " + p.role : roleLabel(p.role)) + (p.is_active ? "" : ' · <span style="color:var(--danger);font-weight:800">deactivated</span>') + "</div></div>" +
+              '<div style="display:flex;gap:.6em;align-items:center">' +
+              (canManage ? '<select id="role-' + p.id + '" style="border:1.5px solid var(--sky);border-radius:10px;padding:.55em .8em">' +
+              legacyOption + roleOptions.map(function (role) { return '<option value="' + role + '"' + (role === p.role ? " selected" : "") + ">" + esc(roleLabel(role)) + "</option>"; }).join("") + "</select>" +
+              '<button class="btn btn-primary btn-sm" data-act="role" data-id="' + p.id + '">' + (legacyRole ? "Reassign role" : "Save role") + "</button>" +
+              (!legacyRole ? '<button class="btn btn-outline btn-sm" data-act="toggle" data-id="' + p.id + '">' + (p.is_active ? "Deactivate" : "Activate") + "</button>" : "") : "") +
               "</div></div>";
           }).join("") || '<div class="empty">No staff profiles.</div>';
           $("staffList").querySelectorAll("button[data-act]").forEach(function (b) {
@@ -700,8 +936,11 @@
                 ? backendApi.updateStaffMember({ uid: id, role: $("role-" + id).value })
                 : backendApi.updateStaffMember({ uid: id, isActive: !(target.is_active === true) });
               b.disabled = true;
-              work.then(function () {
-                toast(action === "role" ? "Role updated." : (target.is_active ? "Staff access revoked." : "Staff access restored."));
+              work.then(function (result) {
+                var actionLabel = action === "role" ? "Role updated." : (target.is_active ? "Staff access revoked." : "Staff access restored.");
+                toast(result.auditLogged === false
+                  ? actionLabel.replace(/\.$/, "") + ", but its activity record could not be saved."
+                  : actionLabel, result.auditLogged === false);
                 loadStaff();
               }).catch(function (e) {
                 toast(e.message || "The staff account could not be updated.", true);
@@ -709,6 +948,7 @@
               });
             });
           });
+          loadOwnershipTransfer();
         }).catch(function (e) { toast(e.message || "Staff records could not be loaded.", true); });
       }
       loadStaff();
@@ -782,7 +1022,7 @@
         };
         saveButton.disabled = true;
         Promise.all(Object.keys(values).map(function (key) { return fs.updateSiteSetting(key, values[key]); }))
-          .then(function () { log("update_settings", "settings", "", {}); toast("Settings saved. Public site updates automatically."); })
+          .then(function () { toast("Settings saved. Public site updates automatically."); })
           .catch(function (e) { toast(e.message || "Settings could not be saved.", true); })
           .finally(function () { updateSaveAvailability(); });
       });
@@ -804,7 +1044,16 @@
   function bindLogin() {
     var form = $("loginForm");
     if (!form) return;
-    authApi.getSession().then(function (session) { if (session && session.role) window.location.href = "index.html"; }).catch(function () {});
+    authApi.getSession().then(function (session) {
+      if (session && session.role) window.location.href = "index.html";
+    }).catch(function (error) {
+      reportAuthFailure("session restore", error);
+      var err = $("loginError");
+      if (err) {
+        err.textContent = authErrorMessage(error);
+        err.style.display = "";
+      }
+    });
     var passInput = $("loginPass"), toggle = $("loginPassToggle");
     if (toggle && passInput) {
       toggle.addEventListener("click", function () {
@@ -827,18 +1076,18 @@
         err.style.display = ""; passInput.focus(); return;
       }
       btn.disabled = true; btn.textContent = "Signing in…"; err.style.display = "none";
-      authApi.signIn(email, pass).then(function () {
+      var signInStage = "login-form-validated";
+      var lastSuccessfulSignInStage = "login-form-validated";
+      authApi.signIn(email, pass, function (stage) {
+        lastSuccessfulSignInStage = signInStage;
+        signInStage = stage;
+      }).then(function () {
         btn.textContent = "Signed in. Opening portal…";
         window.location.href = "index.html";
       }).catch(function (error) {
-        var code = error && error.code ? error.code : "";
-        var msg;
-        if (/invalid-credential|wrong-password|user-not-found|invalid-email/i.test(code)) msg = "Sign-in failed. Check your email and password, or ask the school administrator for a new invitation.";
-        else if (/too-many-requests/i.test(code)) msg = "Too many sign-in attempts. Wait a few minutes and try again.";
-        else if (/network-request-failed/i.test(code)) msg = "The sign-in service could not be reached. Check your internet connection and try again.";
-        else if (/user-disabled/i.test(code)) msg = "This staff account has been disabled. Contact the school administrator.";
-        else msg = (error && error.message) ? error.message : "Sign-in failed. Please try again.";
-        err.textContent = msg;
+        reportAuthFailure("sign-in", error);
+        reportSignInStage(lastSuccessfulSignInStage, signInStage);
+        err.textContent = authErrorMessage(error);
         err.style.display = ""; btn.disabled = false; btn.textContent = "Sign in";
       });
     });
@@ -868,6 +1117,18 @@
   }
 
   function boot() {
+    if (page === "login" && window.location.protocol === "file:") {
+      var loginError = $("loginError");
+      if (loginError) {
+        loginError.textContent = "Do not open this page directly as a file. Start a local HTTP server and open http://localhost:8000/admin/login.html.";
+        loginError.style.display = "";
+      }
+      var loginButton = $("loginBtn");
+      if (loginButton) loginButton.disabled = true;
+      return;
+    }
+    var failingStage = "module-import";
+    var lastSuccessfulStage = "document-ready";
     Promise.all([
       import("../../assets/js/firebase/firebase-app.mjs"),
       import("../../assets/js/firebase/auth-service.mjs"),
@@ -876,43 +1137,85 @@
       import("../../assets/js/firebase/backend-service.mjs")
     ]).then(function (mods) {
       firebaseApp = mods[0]; authApi = mods[1]; fs = mods[2]; cloudApi = mods[3]; backendApi = mods[4];
+      lastSuccessfulStage = "firebase-modules-loaded";
+      failingStage = "firebase-configuration-check";
       if (page === "login") { bindLogin(); return; }
       if (page === "activate") { bindPasswordReset(); return; }
       if (!firebaseApp.isFirebaseConfigured()) {
         notice("Firebase is not configured yet. Fill in assets/js/firebase/config.js with the school's Firebase web settings. No fake login is offered.", "warn");
         return;
       }
-      return authApi.getSession().then(function (session) {
-        if (!session || !session.role) { window.location.href = "login.html"; return; }
+      lastSuccessfulStage = "firebase-configured";
+      failingStage = "session-verification";
+      return authApi.getSession(function (stage) {
+        if (failingStage !== "session-verification") lastSuccessfulStage = failingStage;
+        failingStage = stage;
+      }).then(function (session) {
+        lastSuccessfulStage = "session-verification";
+        failingStage = "session-result-check";
+        if (!session || !session.role) {
+          reportLoginRedirect(session
+            ? (session.diagnosticReason || "ROLE_MISSING")
+            : authApi.getSessionFailureReason({ hasUser: false }));
+          window.location.href = "login.html";
+          return;
+        }
         user = {
           uid: session.user.uid, id: session.user.uid,
           email: session.user.email || "", displayName: session.user.displayName || session.user.email || ""
         };
+        failingStage = "staff-profile-loading";
         return fs.getOwnTeacherProfile().then(function (record) {
-          if (!record || record.is_active !== true || record.role !== session.role) {
+          lastSuccessfulStage = "staff-profile-loaded";
+          failingStage = "staff-profile-validation";
+          console.error("[Naggalama portal] Temporary dashboard profile lookup diagnostic.", {
+            stage: "dashboard-profile-lookup",
+            profileIsNull: record === null
+          });
+          var profileFailureReason = !record ? "PROFILE_MISSING"
+            : record.is_active !== true ? "PROFILE_INACTIVE"
+              : record.role !== session.role ? "PROFILE_ROLE_MISMATCH" : null;
+          if (profileFailureReason) {
             notice("Your staff profile is missing or deactivated. Ask the administrator to activate your account.", "err");
-            return authApi.signOut().then(function () { window.location.href = "login.html"; });
+            failingStage = "profile-mismatch-signout";
+            return authApi.signOut().then(function () {
+              reportLoginRedirect(profileFailureReason);
+              window.location.href = "login.html";
+            });
           }
           profile = {
             id: user.uid, uid: user.uid, role: record.role,
             display_name: record.display_name || user.displayName || user.email,
             email: record.email || user.email
           };
-          if (ADMIN_PAGES.indexOf(page) >= 0 && profile.role !== "admin") {
-            notice("This page is restricted to administrators.", "warn");
+          lastSuccessfulStage = "staff-profile-verified";
+          if (PAGE_ROLES[page] && PAGE_ROLES[page].indexOf(profile.role) < 0) {
+            notice("Your staff role does not have access to this page.", "warn");
             setTimeout(function () { window.location.href = "index.html"; }, 1200);
             return;
           }
+          failingStage = "sidebar-render";
           renderSidebar();
+          lastSuccessfulStage = "sidebar-rendered";
           var fn = controllers[page];
-          if (fn) fn();
+          if (fn) {
+            failingStage = "dashboard-controller-startup";
+            fn();
+            lastSuccessfulStage = "dashboard-controller-started";
+          }
         });
       });
-    }).catch(function () {
-      notice("Could not load the school portal. Check your internet connection and the Firebase configuration, then refresh.", "err");
+    }).catch(function (error) {
+      reportAuthFailure("portal initialization", error);
+      console.warn("[Naggalama portal] Temporary initialization stage diagnostic.", {
+        lastSuccessfulStage: typeof lastSuccessfulStage === "string" ? lastSuccessfulStage : "module-import",
+        failingStage: typeof failingStage === "string" ? failingStage : "module-import"
+      });
+      notice(authErrorMessage(error), "err");
     });
   }
 
+  prepareLoginPage();
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
 })();

@@ -2,14 +2,16 @@
 // No live Supabase or Firebase services are contacted.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildMigrationPlan, mapArticle, mapEnquiry, mapRole, safeDocId, toFirestoreFields } from "../scripts/supabase-to-firestore.mjs";
+import { buildMigrationPlan, mapArticle, mapEnquiry, mapProfile, mapRole, safeDocId, toFirestoreFields } from "../scripts/supabase-to-firestore.mjs";
 
-test("role mapping is explicit and does not grant privileges to viewers", () => {
-  assert.equal(mapRole("super_admin").role, "admin");
-  assert.equal(mapRole("editor").role, "admin");
-  assert.equal(mapRole("teacher").role, "teacher");
+test("migration preserves only admin and editor roles and leaves legacy roles for explicit review", () => {
+  assert.equal(mapRole("super_admin").role, null);
+  assert.equal(mapRole("admin").role, "admin");
+  assert.equal(mapRole("editor").role, "editor");
+  assert.equal(mapRole("teacher").role, null);
   assert.equal(mapRole("viewer").role, null);
-  assert.match(mapRole("viewer").note, /manual review/i);
+  assert.equal(mapProfile({ role: "super_admin", firebase_uid: "former-root-1" }).record, null);
+  assert.equal(mapProfile({ role: "admin", firebase_uid: "admin-1" }).record.role, "admin");
   assert.equal(mapRole("unknown-role").role, null);
 });
 
@@ -30,7 +32,8 @@ test("article mapping preserves content, category, author and timestamps", () =>
 test("migration plan deduplicates articles, maps settings/enquiries and reports gallery/staff manual work", () => {
   const plan = buildMigrationPlan({ tables: {
     profiles: [
-      { id: "supa-admin", email: "Admin@School.example", display_name: "Admin", role: "super_admin", firebase_uid: "fb-admin", is_active: true },
+      { id: "supa-admin", email: "Admin@School.example", display_name: "Admin", role: "admin", firebase_uid: "fb-admin", is_active: true },
+      { id: "supa-super", email: "Former Owner@School.example", display_name: "Former Owner", role: "super_admin", firebase_uid: "fb-former", is_active: true },
       { id: "supa-viewer", email: "viewer@school.example", display_name: "Viewer", role: "viewer" }
     ],
     articles: [
@@ -49,6 +52,7 @@ test("migration plan deduplicates articles, maps settings/enquiries and reports 
   assert.equal(plan.collections.teachers[0].record.role, "admin");
   assert.equal(plan.collections.teachers[0].record.email, "admin@school.example");
   assert.equal(plan.skipped.some((s) => s.table === "profiles" && s.role === "viewer"), true);
+  assert.equal(plan.skipped.some((s) => s.table === "profiles" && s.role === "super_admin"), true);
   assert.equal(plan.skipped.some((s) => s.table === "gallery_photos"), true, "gallery needs Cloudinary re-upload");
   assert.equal(plan.collections.enquiries[0].record.status, "resolved");
   assert.equal(plan.collections.site_settings[0].id, "contact");

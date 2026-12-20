@@ -6,12 +6,23 @@ service cloud.firestore {
       return signedIn()
         && exists(/databases/$(database)/documents/teachers/$(request.auth.uid))
         && get(/databases/$(database)/documents/teachers/$(request.auth.uid)).data.is_active == true
+        && get(/databases/$(database)/documents/teachers/$(request.auth.uid)).data.role in ['owner', 'admin', 'editor']
         && get(/databases/$(database)/documents/teachers/$(request.auth.uid)).data.role == request.auth.token.role;
     }
-    function isTeacher() { return hasStaffProfile() && request.auth.token.role == 'teacher'; }
-    function isAdmin() { return hasStaffProfile() && request.auth.token.role == 'admin'; }
-    function isStaff() { return isTeacher() || isAdmin(); }
+    function isOwner() {
+      return hasStaffProfile() && request.auth.token.role == 'owner'
+        && exists(/databases/$(database)/documents/platform_state/ownership)
+        && get(/databases/$(database)/documents/platform_state/ownership).data.owner_uid == request.auth.uid;
+    }
+    function isAdmin() { return isOwner() || (hasStaffProfile() && request.auth.token.role == 'admin'); }
+    function isEditor() { return hasStaffProfile() && request.auth.token.role in ['owner', 'admin', 'editor']; }
+    function isStaff() { return isEditor(); }
     function owns(field) { return signedIn() && resource.data[field] == request.auth.uid; }
+    function validArticlePublication(data) {
+      return data.status == 'published'
+        ? data.get('is_published', false) == true && data.get('published_at', null) is timestamp
+        : data.get('is_published', false) == false && data.get('published_at', null) == null;
+    }
     function validArticle(data) {
       return data.keys().hasOnly(['title', 'slug', 'excerpt', 'content', 'category', 'featured_image_url', 'author_id', 'author_name', 'status', 'is_published', 'created_at', 'updated_at', 'submitted_at', 'published_at'])
         && data.keys().hasAll(['title', 'slug', 'content', 'status', 'author_id', 'created_at', 'updated_at'])
@@ -19,9 +30,67 @@ service cloud.firestore {
         && data.slug is string && data.slug.matches('^[a-z0-9-]{1,180}$')
         && data.content is string && data.content.size() > 0 && data.content.size() <= 100000
         && data.author_id is string && data.author_id.size() > 0 && data.author_id.size() <= 128
+        && data.author_name is string && data.author_name.size() > 0 && data.author_name.size() <= 100
+        && data.created_at is timestamp && data.updated_at is timestamp
         && (!('excerpt' in data) || (data.excerpt is string && data.excerpt.size() <= 500))
         && (!('featured_image_url' in data) || (data.featured_image_url is string && data.featured_image_url.size() <= 2048))
-        && data.status in ['draft', 'submitted', 'under_review', 'approved', 'published', 'changes_requested', 'rejected', 'archived'];
+        && data.status in ['draft', 'submitted', 'under_review', 'approved', 'published', 'changes_requested', 'rejected', 'archived']
+        && validArticlePublication(data);
+    }
+    function articleAuthorMatchesProfile(data) {
+      return data.author_id == request.auth.uid
+        && data.author_name == get(/databases/$(database)/documents/teachers/$(request.auth.uid)).data.get('display_name', '');
+    }
+    function articleIdentityUnchanged(before, after) {
+      return after.author_id == before.author_id
+        && after.get('author_name', null) == before.get('author_name', null)
+        && after.created_at == before.created_at;
+    }
+    function articleTransitionAllowed(before, after) {
+      return isOwner()
+        || before.status == after.status
+        || (before.status == 'submitted' && after.status == 'under_review')
+        || (before.status in ['submitted', 'under_review'] && after.status in ['approved', 'changes_requested', 'rejected'])
+        || (before.status in ['draft', 'changes_requested', 'rejected'] && after.status == 'submitted')
+        || (before.status == 'approved' && after.status == 'published')
+        || (before.status == 'published' && after.status in ['approved', 'archived'])
+        || (before.status != 'archived' && after.status == 'archived')
+        || (before.status == 'archived' && after.status == 'draft');
+    }
+    function editorArticleTransitionAllowed(before, after) {
+      return before.status == after.status
+        || (before.status in ['draft', 'changes_requested', 'rejected'] && after.status == 'submitted')
+        || (before.status in ['draft', 'submitted', 'changes_requested', 'rejected'] && after.status == 'archived')
+        || (before.status == 'archived' && after.status == 'draft');
+    }
+    function articleSubmissionTimestampUnchangedOrNow(before, after) {
+      return after.status == 'submitted' && before.status != 'submitted'
+        ? after.get('submitted_at', null) == request.time
+        : after.get('submitted_at', null) == before.get('submitted_at', null);
+    }
+    function validArticlePublicationTransition(before, after) {
+      return before.status == after.status
+        ? after.get('is_published', false) == before.get('is_published', false)
+          && after.get('published_at', null) == before.get('published_at', null)
+        : after.status == 'published'
+          ? (before.status == 'approved' || isOwner()) && after.get('is_published', false) == true
+            && after.get('published_at', null) is timestamp
+          : after.get('is_published', false) == false && after.get('published_at', null) == null
+            && (before.status != 'published' || after.status in ['approved', 'archived']);
+    }
+    function validEditorArticleUpdate(before, after) {
+      return isEditor()
+        && before.status in ['draft', 'changes_requested', 'rejected', 'archived']
+        && validArticle(after)
+        && articleIdentityUnchanged(before, after)
+        && editorArticleTransitionAllowed(before, after)
+        && after.updated_at == request.time
+        && articleSubmissionTimestampUnchangedOrNow(before, after)
+        && validArticlePublicationTransition(before, after)
+        && after.diff(before).affectedKeys().hasOnly([
+          'title', 'slug', 'excerpt', 'content', 'category', 'featured_image_url',
+          'status', 'submitted_at', 'updated_at'
+        ]);
     }
     function validGallery(data) {
       return data.keys().hasOnly(['public_id', 'format', 'asset_id', 'title', 'caption', 'description', 'album_id', 'uploaded_by', 'status', 'is_published', 'sort_order', 'created_at', 'updated_at', 'published_at', 'consent_confirmed_at', 'consent_confirmed_by', 'cleanup_public_id'])
@@ -35,14 +104,61 @@ service cloud.firestore {
         && (!('cleanup_public_id' in data) || data.cleanup_public_id == null || (data.cleanup_public_id is string && data.cleanup_public_id.size() <= 500))
         && data.status in ['draft', 'submitted', 'under_review', 'changes_requested', 'rejected', 'approved', 'published', 'archived', 'deletion_pending', 'deletion_failed'];
     }
+    function validGalleryPublication(before, after) {
+      return after.get('is_published', false) == true
+        ? after.status == 'published'
+          && after.get('published_at', null) is timestamp
+          && (before.get('is_published', false) == true && before.get('status', '') == 'published'
+            ? after.get('published_at', null) == before.get('published_at', null)
+              && after.get('consent_confirmed_at', null) == before.get('consent_confirmed_at', null)
+              && after.get('consent_confirmed_by', '') == before.get('consent_confirmed_by', '')
+            : (before.status == 'approved' || isOwner())
+              && after.get('consent_confirmed_at', null) is timestamp
+              && after.get('consent_confirmed_by', '') == request.auth.uid)
+        : after.status != 'published' && after.get('published_at', null) == null;
+    }
+    function galleryTransitionAllowed(before, after) {
+      return isOwner()
+        || before.status == after.status
+        || (before.status == 'submitted' && after.status == 'under_review')
+        || (before.status in ['submitted', 'under_review'] && after.status in ['approved', 'changes_requested', 'rejected'])
+        || (before.status == 'approved' && after.status == 'published')
+        || (before.status == 'published' && after.status == 'approved')
+        || (before.status != 'archived' && after.status == 'archived')
+        || (before.status == 'archived' && after.status == 'draft');
+    }
+    function editorGalleryTransitionAllowed(before, after) {
+      return before.status == after.status
+        || (before.status in ['draft', 'changes_requested', 'rejected'] && after.status == 'submitted')
+        || (before.status in ['draft', 'submitted', 'changes_requested', 'rejected'] && after.status == 'archived')
+        || (before.status == 'archived' && after.status == 'draft');
+    }
+    function galleryConsentUnchangedOrConfirmedByPublisher(before, after) {
+      return after.status == 'published'
+        ? (before.status == 'approved' || isOwner())
+          ? after.get('consent_confirmed_at', null) is timestamp
+            && after.get('consent_confirmed_by', '') == request.auth.uid
+          : before.status == 'published'
+            && after.get('consent_confirmed_at', null) == before.get('consent_confirmed_at', null)
+            && after.get('consent_confirmed_by', '') == before.get('consent_confirmed_by', '')
+        : after.get('consent_confirmed_at', null) == before.get('consent_confirmed_at', null)
+          && after.get('consent_confirmed_by', '') == before.get('consent_confirmed_by', '');
+    }
     // SEC-01: a gallery record may only reference a Cloudinary asset that lives
     // in the record owner's own folder, as issued by the Worker's signed-upload
     // route (folder = school/gallery/<uid>, file = <uid>-<uuid>). This stops a
-    // teacher pointing their record at another teacher's asset through direct
+    // a staff member pointing their record at another staff member's asset through direct
     // Firestore SDK/REST writes, bypassing the Worker entirely.
     function galleryAssetOwnedBy(publicId, ownerUid) {
       return publicId is string
         && publicId.matches('^school/gallery/' + ownerUid + '/[A-Za-z0-9][A-Za-z0-9_-]*$');
+    }
+    function galleryAssetIdentityUnchanged(before, after) {
+      return after.uploaded_by == before.uploaded_by
+        && after.public_id == before.public_id
+        && after.format == before.format
+        && after.get('asset_id', '') == before.get('asset_id', '')
+        && after.get('cleanup_public_id', null) == before.get('cleanup_public_id', null);
     }
     // SEC-03: client writes may never enter the deletion workflow states. Only
     // the Worker (service-account writes bypass these rules) may mark records
@@ -51,23 +167,75 @@ service cloud.firestore {
       return ['draft', 'submitted', 'under_review', 'changes_requested', 'rejected', 'approved', 'published', 'archived'];
     }
     function validAnnouncement(data) {
-      return data.keys().hasOnly(['title', 'body', 'kind', 'created_by', 'updated_by', 'is_published', 'starts_at', 'expires_at', 'created_at', 'updated_at', 'published_at'])
-        && data.keys().hasAll(['title', 'body', 'created_by', 'is_published'])
+      return data.keys().hasOnly(['title', 'body', 'kind', 'created_by', 'updated_by', 'status', 'is_published', 'starts_at', 'expires_at', 'created_at', 'updated_at', 'submitted_at', 'published_at'])
+        && data.keys().hasAll(['title', 'body', 'created_by', 'status', 'is_published', 'created_at', 'updated_at'])
         && data.title is string && data.title.size() > 0 && data.title.size() <= 180
         && data.body is string && data.body.size() > 0 && data.body.size() <= 3000
         && data.is_published is bool
         && data.created_by is string
+        && data.status in ['draft', 'submitted', 'under_review', 'changes_requested', 'rejected', 'approved', 'published', 'archived']
+        && (data.status == 'published'
+          ? data.is_published == true && data.get('published_at', null) is timestamp
+          : data.is_published == false && data.get('published_at', null) == null)
         && (!('kind' in data) || (data.kind is string && data.kind.size() <= 40))
         && (!('starts_at' in data) || data.starts_at == null || data.starts_at is timestamp)
         && (!('expires_at' in data) || data.expires_at == null || data.expires_at is timestamp);
     }
     function validAlbum(data) {
-      return data.keys().hasOnly(['name', 'slug', 'description', 'created_by', 'updated_by', 'is_published', 'sort_order', 'created_at', 'updated_at', 'published_at'])
-        && data.keys().hasAll(['name', 'slug', 'created_by', 'is_published'])
+      return data.keys().hasOnly(['name', 'slug', 'description', 'created_by', 'updated_by', 'status', 'is_published', 'sort_order', 'created_at', 'updated_at', 'submitted_at', 'published_at'])
+        && data.keys().hasAll(['name', 'slug', 'created_by', 'status', 'is_published', 'created_at', 'updated_at'])
         && data.name is string && data.name.size() > 0 && data.name.size() <= 120
         && data.slug is string && data.slug.matches('^[a-z0-9-]{1,120}$')
         && data.created_by is string && data.is_published is bool
+        && data.status in ['draft', 'submitted', 'under_review', 'changes_requested', 'rejected', 'approved', 'published', 'archived']
+        && (data.status == 'published'
+          ? data.is_published == true && data.get('published_at', null) is timestamp
+          : data.is_published == false && data.get('published_at', null) == null)
         && (!('description' in data) || (data.description is string && data.description.size() <= 1000));
+    }
+    function contentWorkflowStatus(data) {
+      return data.get('status', data.get('is_published', false) ? 'published' : 'draft');
+    }
+    function adminContentTransitionAllowed(before, after) {
+      let oldStatus = contentWorkflowStatus(before);
+      let newStatus = contentWorkflowStatus(after);
+      return isOwner()
+        || oldStatus == newStatus
+        || (oldStatus == 'submitted' && newStatus in ['under_review', 'approved', 'changes_requested', 'rejected'])
+        || (oldStatus == 'under_review' && newStatus in ['approved', 'changes_requested', 'rejected'])
+        || (oldStatus == 'approved' && newStatus == 'published')
+        || (oldStatus == 'published' && newStatus in ['approved', 'archived'])
+        || (oldStatus != 'archived' && newStatus == 'archived')
+        || (oldStatus == 'archived' && newStatus == 'draft');
+    }
+    function editorContentTransitionAllowed(before, after) {
+      let oldStatus = contentWorkflowStatus(before);
+      let newStatus = contentWorkflowStatus(after);
+      return (oldStatus in ['draft', 'changes_requested', 'rejected'] && newStatus in [oldStatus, 'submitted'])
+        || (oldStatus == 'archived' && newStatus == 'draft');
+    }
+    function contentSubmissionTimestampValid(before, after) {
+      return contentWorkflowStatus(after) == 'submitted' && contentWorkflowStatus(before) != 'submitted'
+        ? after.get('submitted_at', null) == request.time
+        : after.get('submitted_at', null) == before.get('submitted_at', null);
+    }
+    function contentPublicationValid(before, after) {
+      let oldStatus = contentWorkflowStatus(before);
+      let newStatus = contentWorkflowStatus(after);
+      return newStatus == 'published'
+        ? after.is_published == true && after.get('published_at', null) is timestamp
+          && (oldStatus == 'published'
+            ? (before.get('published_at', null) == null
+              ? (isOwner() || isAdmin()) && after.get('published_at', null) == request.time
+              : after.get('published_at', null) == before.get('published_at', null))
+            : (oldStatus == 'approved' || isOwner()) && after.get('published_at', null) == request.time)
+        : after.is_published == false && after.get('published_at', null) == null;
+    }
+    function contentIdentityUnchanged(before, after) {
+      return after.created_by == before.created_by
+        && after.get('created_at', null) == before.get('created_at', null)
+        && after.updated_by == request.auth.uid
+        && after.updated_at == request.time;
     }
     function validEnquiry(data) {
       return data.keys().hasOnly(['name', 'email', 'phone', 'topic', 'message', 'status', 'created_at'])
@@ -82,65 +250,56 @@ service cloud.firestore {
         && data.created_at < request.time + duration.value(1, 'm')
         && data.status == 'pending';
     }
-    function validTeacherProfile(data, uid) {
-      return data.keys().hasOnly(['uid', 'email', 'display_name', 'role', 'is_active', 'created_at', 'updated_at'])
-        && data.uid == uid
-        && data.email is string && data.email.size() > 0 && data.email.size() <= 254
-        && data.display_name is string && data.display_name.size() >= 2 && data.display_name.size() <= 100
-        && data.role in ['teacher', 'admin']
-        && data.is_active is bool;
-    }
-
     match /articles/{articleId} {
-      allow get, list: if resource.data.status == 'published' || isAdmin() || (isTeacher() && owns('author_id'));
+      allow get, list: if resource.data.status == 'published' || isEditor();
       allow create: if isStaff() && validArticle(request.resource.data)
-        && request.resource.data.author_id == request.auth.uid
-        && request.resource.data.status in ['draft', 'submitted'];
-      allow update: if (isAdmin() && validArticle(request.resource.data))
-        || (isTeacher() && owns('author_id') && validArticle(request.resource.data)
-          && resource.data.status in ['draft', 'submitted', 'changes_requested', 'rejected']
-          && request.resource.data.status in ['draft', 'submitted', 'changes_requested', 'rejected']
-          && request.resource.data.author_id == resource.data.author_id);
-      allow delete: if isAdmin() || (isTeacher() && owns('author_id') && resource.data.status in ['draft', 'rejected', 'archived']);
+        && articleAuthorMatchesProfile(request.resource.data)
+        && request.resource.data.status == 'draft'
+        && request.resource.data.created_at == request.time
+        && request.resource.data.updated_at == request.time;
+      allow update: if (isAdmin() && validArticle(request.resource.data)
+          && articleIdentityUnchanged(resource.data, request.resource.data)
+          && articleTransitionAllowed(resource.data, request.resource.data)
+          && articleSubmissionTimestampUnchangedOrNow(resource.data, request.resource.data)
+          && validArticlePublicationTransition(resource.data, request.resource.data)
+          && request.resource.data.updated_at == request.time)
+        || validEditorArticleUpdate(resource.data, request.resource.data);
+      allow delete: if isAdmin() || (isEditor() && owns('author_id') && resource.data.status in ['draft', 'rejected', 'archived']);
     }
 
     match /article_revisions/{revisionId} {
-      allow read: if isAdmin() || (isTeacher() && (
-        resource.data.edited_by == request.auth.uid
-        || (exists(/databases/$(database)/documents/articles/$(resource.data.article_id))
-          && get(/databases/$(database)/documents/articles/$(resource.data.article_id)).data.author_id == request.auth.uid)));
+      allow read: if isEditor();
       allow create: if request.resource.data.edited_by == request.auth.uid
         && request.resource.data.article_id is string && request.resource.data.title is string
         && request.resource.data.content is string && request.resource.data.content.size() <= 100000
         && request.resource.data.keys().hasOnly(['article_id', 'title', 'content', 'edited_by', 'created_at'])
-        && (isAdmin() || (isTeacher()
-          && exists(/databases/$(database)/documents/articles/$(request.resource.data.article_id))
-          && get(/databases/$(database)/documents/articles/$(request.resource.data.article_id)).data.author_id == request.auth.uid));
+        && isEditor();
       allow update, delete: if isAdmin();
     }
 
     match /gallery/{photoId} {
       allow get, list: if (resource.data.is_published == true && resource.data.status == 'published')
-        || isAdmin() || (isTeacher() && owns('uploaded_by'));
-      allow create: if isStaff() && validGallery(request.resource.data)
-        && request.resource.data.uploaded_by == request.auth.uid
-        && galleryAssetOwnedBy(request.resource.data.public_id, request.auth.uid)
-        && !('cleanup_public_id' in request.resource.data)
-        && request.resource.data.status == 'draft' && request.resource.data.is_published == false;
+        || isEditor();
+      allow create: if false;
       allow update: if (isAdmin() && validGallery(request.resource.data)
-          && request.resource.data.uploaded_by == resource.data.uploaded_by
+          && validGalleryPublication(resource.data, request.resource.data)
+          && galleryTransitionAllowed(resource.data, request.resource.data)
+          && galleryConsentUnchangedOrConfirmedByPublisher(resource.data, request.resource.data)
+          && galleryAssetIdentityUnchanged(resource.data, request.resource.data)
+          && request.resource.data.get('created_at', null) == resource.data.get('created_at', null)
+          && request.resource.data.updated_at == request.time
           && galleryAssetOwnedBy(request.resource.data.public_id, resource.data.uploaded_by)
-          && request.resource.data.status in clientGalleryStatuses()
-          && request.resource.data.get('cleanup_public_id', null) == resource.data.get('cleanup_public_id', null))
-        || (isTeacher() && owns('uploaded_by') && validGallery(request.resource.data)
-          && resource.data.is_published == false
-          && request.resource.data.is_published == false
-          && request.resource.data.uploaded_by == resource.data.uploaded_by
-          && request.resource.data.public_id == resource.data.public_id
-          && request.resource.data.format == resource.data.format
-          && request.resource.data.get('asset_id', '') == resource.data.get('asset_id', '')
+          && request.resource.data.status in clientGalleryStatuses())
+        || (isEditor() && owns('uploaded_by') && resource.data.is_published == false
+          && resource.data.status in ['draft', 'changes_requested', 'rejected', 'archived']
+          && validGallery(request.resource.data)
+          && validGalleryPublication(resource.data, request.resource.data)
+          && editorGalleryTransitionAllowed(resource.data, request.resource.data)
+          && galleryConsentUnchangedOrConfirmedByPublisher(resource.data, request.resource.data)
+          && galleryAssetIdentityUnchanged(resource.data, request.resource.data)
+          && request.resource.data.get('created_at', null) == resource.data.get('created_at', null)
+          && request.resource.data.updated_at == request.time
           && galleryAssetOwnedBy(request.resource.data.public_id, resource.data.uploaded_by)
-          && request.resource.data.get('cleanup_public_id', null) == resource.data.get('cleanup_public_id', null)
           && request.resource.data.status in ['draft', 'submitted', 'changes_requested', 'rejected', 'archived']);
       // SEC-03: client deletes are denied for everyone. Cloudinary cleanup and
       // Firestore record deletion happen only through the Worker's authorized
@@ -149,41 +308,67 @@ service cloud.firestore {
     }
 
     match /gallery_albums/{albumId} {
-      allow get, list: if resource.data.is_published == true || isAdmin()
-        || (isTeacher() && resource.data.created_by == request.auth.uid);
+      allow get, list: if resource.data.is_published == true || isEditor();
       allow create: if isStaff() && validAlbum(request.resource.data)
-        && request.resource.data.created_by == request.auth.uid && request.resource.data.is_published == false;
-      allow update: if (isAdmin() && validAlbum(request.resource.data))
-        || (isTeacher() && resource.data.created_by == request.auth.uid && resource.data.is_published == false
-          && validAlbum(request.resource.data) && request.resource.data.created_by == resource.data.created_by
-          && request.resource.data.is_published == false);
-      allow delete: if isAdmin() || (isTeacher() && resource.data.created_by == request.auth.uid && resource.data.is_published == false);
+        && request.resource.data.created_by == request.auth.uid
+        && request.resource.data.status == 'draft' && request.resource.data.is_published == false
+        && request.resource.data.created_at == request.time && request.resource.data.updated_at == request.time;
+      allow update: if (isAdmin() && validAlbum(request.resource.data)
+          && contentIdentityUnchanged(resource.data, request.resource.data)
+          && adminContentTransitionAllowed(resource.data, request.resource.data)
+          && contentSubmissionTimestampValid(resource.data, request.resource.data)
+          && contentPublicationValid(resource.data, request.resource.data))
+        || (isEditor() && owns('created_by')
+          && contentWorkflowStatus(resource.data) in ['draft', 'changes_requested', 'rejected', 'archived']
+          && validAlbum(request.resource.data)
+          && contentIdentityUnchanged(resource.data, request.resource.data)
+          && editorContentTransitionAllowed(resource.data, request.resource.data)
+          && contentSubmissionTimestampValid(resource.data, request.resource.data)
+          && contentPublicationValid(resource.data, request.resource.data));
+      allow delete: if isAdmin() || (isEditor() && owns('created_by')
+        && contentWorkflowStatus(resource.data) != 'published');
     }
 
     match /announcements/{announcementId} {
-      allow get, list: if resource.data.is_published == true || isAdmin()
-        || (isTeacher() && resource.data.created_by == request.auth.uid);
+      allow get, list: if resource.data.is_published == true || isEditor();
       allow create: if isStaff() && validAnnouncement(request.resource.data)
-        && request.resource.data.created_by == request.auth.uid && request.resource.data.is_published == false;
-      allow update: if (isAdmin() && validAnnouncement(request.resource.data))
-        || (isTeacher() && resource.data.created_by == request.auth.uid && resource.data.is_published == false
-          && validAnnouncement(request.resource.data) && request.resource.data.created_by == resource.data.created_by
-          && request.resource.data.is_published == false);
-      allow delete: if isAdmin() || (isTeacher() && resource.data.created_by == request.auth.uid && resource.data.is_published == false);
+        && request.resource.data.created_by == request.auth.uid
+        && request.resource.data.status == 'draft' && request.resource.data.is_published == false
+        && request.resource.data.created_at == request.time && request.resource.data.updated_at == request.time;
+      allow update: if (isAdmin() && validAnnouncement(request.resource.data)
+          && contentIdentityUnchanged(resource.data, request.resource.data)
+          && adminContentTransitionAllowed(resource.data, request.resource.data)
+          && contentSubmissionTimestampValid(resource.data, request.resource.data)
+          && contentPublicationValid(resource.data, request.resource.data))
+        || (isEditor() && owns('created_by')
+          && contentWorkflowStatus(resource.data) in ['draft', 'changes_requested', 'rejected', 'archived']
+          && validAnnouncement(request.resource.data)
+          && contentIdentityUnchanged(resource.data, request.resource.data)
+          && editorContentTransitionAllowed(resource.data, request.resource.data)
+          && contentSubmissionTimestampValid(resource.data, request.resource.data)
+          && contentPublicationValid(resource.data, request.resource.data));
+      allow delete: if isAdmin() || (isEditor() && owns('created_by')
+        && contentWorkflowStatus(resource.data) != 'published');
     }
 
     match /teachers/{teacherId} {
       allow get: if isAdmin() || (signedIn() && teacherId == request.auth.uid);
       allow list: if isAdmin();
-      allow create: if isAdmin() && validTeacherProfile(request.resource.data, teacherId)
-        && request.resource.data.is_active == true;
-      allow update: if (isAdmin() && validTeacherProfile(request.resource.data, teacherId))
-        || (signedIn() && teacherId == request.auth.uid && hasStaffProfile()
+      allow create, delete: if false;
+      allow update: if (signedIn() && teacherId == request.auth.uid && hasStaffProfile()
           && request.resource.data.uid == resource.data.uid
           && request.resource.data.role == resource.data.role
           && request.resource.data.is_active == resource.data.is_active
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['display_name', 'updated_at']));
-      allow delete: if isAdmin() && teacherId != request.auth.uid;
+    }
+
+    match /platform_state/ownership {
+      allow get: if isOwner();
+      allow list, create, update, delete: if false;
+    }
+
+    match /platform_state/{stateId} {
+      allow read, write: if false;
     }
 
     match /enquiries/{enquiryId} {
@@ -195,7 +380,8 @@ service cloud.firestore {
       // same field contract the Worker enforces. Admin read/update/delete
       // workflows below are unchanged.
       allow create: if false;
-      allow get, list, delete: if isAdmin();
+      allow get, list: if isAdmin();
+      allow delete: if isAdmin();
       // Admin workflow: status, assignment and internal notes may be updated
       // together in one write (see updateEnquiry()) or separately.
       allow update: if isAdmin()
@@ -218,18 +404,10 @@ service cloud.firestore {
     }
 
     match /approval_comments/{commentId} {
-      allow read: if isAdmin() || (isTeacher() && (
-        resource.data.actor_id == request.auth.uid
-        || (resource.data.get('article_id', '') is string
-          && resource.data.get('article_id', '').size() > 0
-          && exists(/databases/$(database)/documents/articles/$(resource.data.get('article_id', '')))
-          && get(/databases/$(database)/documents/articles/$(resource.data.get('article_id', ''))).data.author_id == request.auth.uid)
-        || (resource.data.get('photo_id', '') is string
-          && resource.data.get('photo_id', '').size() > 0
-          && exists(/databases/$(database)/documents/gallery/$(resource.data.get('photo_id', '')))
-          && get(/databases/$(database)/documents/gallery/$(resource.data.get('photo_id', ''))).data.uploaded_by == request.auth.uid)));
+      allow read: if isEditor();
       allow create: if isStaff() && request.resource.data.actor_id == request.auth.uid
         && request.resource.data.action is string && request.resource.data.action.size() <= 40
+        && (isAdmin() || request.resource.data.action in ['comment', 'submitted', 'archive', 'restore'])
         && request.resource.data.keys().hasAll(['actor_id', 'action', 'created_at'])
         && request.resource.data.keys().hasOnly(['article_id', 'photo_id', 'actor_id', 'action', 'note', 'created_at', 'previous_status'])
         && ((request.resource.data.get('article_id', '') is string && request.resource.data.get('article_id', '').size() > 0)
@@ -240,18 +418,15 @@ service cloud.firestore {
 
     match /audit_logs/{logId} {
       allow read: if isAdmin();
-      allow create: if isStaff() && request.resource.data.actor_uid == request.auth.uid
-        && request.resource.data.action is string && request.resource.data.action.size() <= 80
-        && request.resource.data.keys().hasOnly(['actor_uid', 'action', 'entity', 'entity_id', 'details', 'created_at'])
-        && (!('details' in request.resource.data) || request.resource.data.details is map);
-      allow update, delete: if false;
+      allow create, update, delete: if false;
     }
 
     match /notifications/{notificationId} {
       allow get, list: if signedIn() && resource.data.recipient_id == request.auth.uid && hasStaffProfile();
-      allow create: if isAdmin();
+      allow create: if false;
       allow update: if signedIn() && resource.data.recipient_id == request.auth.uid && hasStaffProfile()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read_at']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read_at'])
+        && request.resource.data.read_at == request.time;
       allow delete: if isAdmin();
     }
 

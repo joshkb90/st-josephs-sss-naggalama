@@ -1,53 +1,103 @@
 # Testing and Deployment — St. Joseph's SSS Naggalama
 
-Updated: 2026-12-18
+Updated: 2026-12-19
 
 ## Test results in this build (local only)
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Node test suite | `node --test` | 65 tests: 48 pass, 0 fail, 17 skipped (Emulator-only) |
-| Firestore Emulator rules | `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 node --test tests/firestore-rules.emulator.test.mjs` | 17 tests: 17 pass, 0 fail, 0 skipped |
-| Syntax checks | `node --check` on Worker/admin/public/script files | Passed |
+| Node test suite | `npm.cmd test` | 118 tests: 83 pass, 0 fail, 35 skipped (Emulator-only) |
+| Firestore Emulator rules | `npm.cmd run test:emulator` | 35 tests: 35 pass, 0 fail, 0 skipped (JDK 25; demo project) |
+| JavaScript syntax | `node --check` on Worker, Firebase service, portal JS and changed MJS tests | Passed |
+| Whitespace check | `git diff --check` | Passed; Git emitted only LF-to-CRLF notices |
 
-Coverage added: SEC-02 fail-closed enquiry writes, D1 rate limiting, input
-validation/honeypot, combined admin enquiry rule, gallery owner-folder
-replacement (admin and teacher), Worker-only deletion/cleanup, private preview
-proxy (no `Location` header), staff update type/last-admin/rollback/invite
-rollback/cleanup route, backup path containment + restore rehearsal, Supabase
-mapping helpers.
+Coverage includes fail-closed enquiries and D1 rate limiting, role and legacy
+migration boundaries, Owner bootstrap/transfer concurrency, concurrent
+last-Admin protection, audit/notification client-write denial, profile-derived
+article authorship, approval gates across articles/gallery/albums/announcements,
+Cloudinary identity verification, stale gallery replacement/deletion
+preconditions, ambiguous deletion recovery, and role-aware dashboard service
+gating. The current local rules were exercised in the Emulator. These tests do
+not validate production deployment, external credentials or signed-in live
+workflows.
 
 ## Not tested (no live access used)
 
 - Real Firebase Auth sign-in, password reset emails, Firestore production rules.
 - Real Cloudinary uploads/previews/replacements/deletions.
 - Deployed Worker, D1 binding, production CORS.
-- Browser rendering/responsiveness (no browser automation run).
+- The current role-specific portal pages and ownership handover UI have not
+  been browser-tested with authorized signed-in accounts.
 - Real Supabase data export/migration and real school backups.
 
 ## Local testing with the Emulator
 
-1. Start the Firestore Emulator (Java 25 required for firebase-tools 16).
-2. Export `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080`.
-3. Run the emulator test file above.
+### Open the staff portal over HTTP
+
+Do not open `admin/login.html` with a `file://` URL. Firebase web SDK modules
+and Authentication require a supported web origin; `file://` may block module
+loading and is not an authorized Firebase Auth domain. From the repository
+root, run:
+
+```powershell
+py -m http.server 8000
+```
+
+Then open `http://localhost:8000/admin/login.html`. If `py` is unavailable,
+use `python -m http.server 8000`. Confirm `localhost` is listed under Firebase
+Authentication authorized domains. This local server does not emulate Firebase:
+with `useEmulators: false`, signing in still contacts the configured Firebase
+project. Do not use the production Owner credentials against an emulator.
+
+1. Install Java 25+ (required by the installed firebase-tools version).
+2. In PowerShell, expose the JDK to the current terminal and run the
+   repository's configured Emulator suite:
+
+   ```powershell
+   $env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-25.0.5.10002-hotspot'
+   $env:Path = "$env:JAVA_HOME\bin;$env:Path"
+   java -version
+   npm.cmd run test:emulator
+   ```
+
+   `firebase emulators:exec --only firestore --project demo-naggalama` starts
+   and stops the local Emulator around the existing rules tests.
+3. For other local Emulator tests, set
+   `$env:FIRESTORE_EMULATOR_HOST = "127.0.0.1:8080"` in PowerShell.
 4. For browser portal testing: set `useEmulators: true` in
    `assets/js/firebase/config.js`, start Auth (port 9099) and Firestore (8080)
-   emulators, seed an admin profile + custom claim, and run a local Worker.
+   emulators, seed Owner state/profile/claim and active Admin/Editor profiles,
+   and run a local Worker.
 
 ## Deployment preparation (requires explicit approval; not done)
 
-1. Publish `firestore.rules` and `firestore.indexes.json` to the school's
-   Firebase project.
-2. Set Worker secrets: `FIREBASE_SERVICE_ACCOUNT_EMAIL`,
-   `FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY`, `CLOUDINARY_API_SECRET`; set vars in
-   `wrangler.toml`; create/bind D1 and apply `enquiry-rate.schema.sql`; add the
-   production origin to `ALLOWED_ORIGINS`.
-3. Deploy the Worker; copy its URL into `assets/js/firebase/config.js`.
-4. Verify Firebase Console auth settings (no public sign-up, authorized domains,
+1. After emulator validation, publish `firestore.rules` and
+   `firestore.indexes.json` to the school's Firebase project. The last
+   read-only production check found the public `site_settings/contact` read
+   denied; confirm project/database alignment and retest after deployment.
+   Notifications require the `notifications` composite index
+   (`recipient_id` ASCENDING, `created_at` DESCENDING) that is declared in
+   `firestore.indexes.json`; deploy indexes before using the notifications
+   page.
+2. The D1 binding and supplied database ID are configured in
+   `cloudflare/wrangler.toml`. After confirming the target and receiving
+   approval, apply the schema from the repository root with:
+   `npx wrangler d1 execute naggalama-enquiries --remote --file=cloudflare\enquiry-rate.schema.sql --config=cloudflare\wrangler.toml`
+   This command has **not** been run.
+3. Set Worker secrets: `FIREBASE_SERVICE_ACCOUNT_EMAIL`,
+    `FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY`, and `CLOUDINARY_API_SECRET`; verify
+    the Cloudinary API key and other vars, and confirm the production origin in
+    `ALLOWED_ORIGINS`. Never place private values in source or browser config.
+4. Deploy the Worker only with approval; verify its exact URL and health route,
+    then set that URL in `assets/js/firebase/config.js`. The URL is intentionally
+    blank until a deployment is confirmed.
+5. Verify Firebase Console auth settings (no public sign-up, authorized domains,
    reset email template).
-5. Serve/sync the static site (GitHub Pages) and test all pages, contact form,
+6. Follow `docs/OWNER_HANDOVER.md` to create the first Owner only after
+    authorized project and account review. No account has been created.
+7. Serve/sync the static site (GitHub Pages) and test all pages, contact form,
    gallery/article dynamic content, and portal workflows.
-6. Take backups before any data operation; keep the Supabase rollback until
+8. Take backups before any data operation; keep the Supabase rollback until
    live Firebase verification passes.
 
 ## Rollback

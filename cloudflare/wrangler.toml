@@ -4,20 +4,22 @@ compatibility_date = "2026-12-17"
 workers_dev = true
 
 [vars]
-FIREBASE_PROJECT_ID = "YOUR_PROJECT_ID"
-FIREBASE_API_KEY = "YOUR_FIREBASE_WEB_API_KEY"
-CLOUDINARY_CLOUD_NAME = "YOUR_CLOUDINARY_CLOUD_NAME"
-CLOUDINARY_API_KEY = "YOUR_CLOUDINARY_API_KEY"
-ALLOWED_ORIGINS = "http://localhost:8000,https://YOUR_SCHOOL_DOMAIN"
+FIREBASE_PROJECT_ID = "st-josephs-sss-naggalama"
+FIREBASE_API_KEY = "AIzaSyBf4Gu_gX0V-IEIEvxrb8Jm2tW8ZlpowqE"
+CLOUDINARY_CLOUD_NAME = "ulrntmtx"
+CLOUDINARY_API_KEY = "755676375745158"
+ALLOWED_ORIGINS = "http://localhost:8000,http://127.0.0.1:8000,https://joshkb90.github.io"
+ENQUIRY_RATE_MODE = "production"
 
 # Put private values in local cloudflare/.dev.vars (ignored by Git) and later
 # in Cloudflare Worker secrets owned by the school. Never commit real values.
 
-# SEC-02: durable, cross-isolate enquiry rate limiting on the D1 free tier.
-# Create the database (wrangler d1 create naggalama-enquiries), apply
-# enquiry-rate.schema.sql, then uncomment and fill in the database_id.
-# Until bound, the Worker falls back to a documented isolate-local limiter.
-# [[d1_databases]]
-# binding = "ENQUIRY_RATE_DB"
-# database_name = "naggalama-enquiries"
-# database_id = "REPLACE_WITH_D1_DATABASE_ID"
+# SEC-02: durable, cross-isolate enquiry rate limiting. The database exists;
+# apply enquiry-rate.schema.sql remotely before deploying the Worker.
+[[d1_databases]]
+binding = "ENQUIRY_RATE_DB"
+database_name = "naggalama-enquiries"
+database_id = "7e5f231d-969c-4767-9c71-29f969956a48"
+
+[triggers]
+crons = ["0 3 * * *"]

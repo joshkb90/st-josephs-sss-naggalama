@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
-import { cloudinaryUploadSignature, handleRequest } from "../cloudflare/worker.mjs";
+import { cloudinaryUploadSignature, handleRequest, scheduled } from "../cloudflare/worker.mjs";
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const SERVICE_KEY = privateKey.export({ type: "pkcs8", format: "pem" });
@@ -184,17 +184,55 @@ test("isolate-local fallback limiter still caps repeated submissions when D1 is 
   assert.equal(calls.length, 5);
 });
 
-test("signed upload binds overwrite=false, a size cap and the full parameter set into the signature", async () => {
-  const profileFetch = async () => Response.json({ fields: { role: { stringValue: "teacher" }, is_active: { booleanValue: true } } });
+test("production enquiry requests fail closed when D1 is unbound", async () => {
+  const { fetch, calls } = firestoreRecorder();
+  const env = serviceEnv({
+    ENQUIRY_RATE_MODE: "production",
+    FIREBASE_SERVICE_ACCOUNT_EMAIL: "production@demo-naggalama.iam.gserviceaccount.com"
+  });
+  const response = await handleRequest(enquiryRequest("203.0.113.41", validBody), env, { fetch: withTokenFetch(fetch) });
+  assert.equal(response.status, 503);
+  assert.equal(calls.length, 0, "a missing D1 binding must not fall through to memory in production");
+});
+
+test("production enquiry requests fail closed when D1 is unavailable", async () => {
+  const { fetch, calls } = firestoreRecorder();
+  const db = { prepare() { return { bind() { return this; }, async first() { throw new Error("D1 unavailable"); } }; } };
+  const env = serviceEnv({
+    ENQUIRY_RATE_MODE: "production",
+    ENQUIRY_RATE_DB: db,
+    FIREBASE_SERVICE_ACCOUNT_EMAIL: "production@demo-naggalama.iam.gserviceaccount.com"
+  });
+  const response = await handleRequest(enquiryRequest("203.0.113.42", validBody), env, { fetch: withTokenFetch(fetch) });
+  assert.equal(response.status, 503);
+  assert.equal(calls.length, 0, "a D1 error must not permit an enquiry write");
+});
+
+test("scheduled cleanup removes rate-limit rows older than the retention window", async () => {
+  const db = mockD1();
+  db.rows.set("expired", { hits: 2, window_start: 1 });
+  db.rows.set("recent", { hits: 1, window_start: Math.floor(Date.now() / 1000) });
+  await scheduled({}, { ENQUIRY_RATE_DB: db });
+  assert.equal(db.rows.has("expired"), false);
+  assert.equal(db.rows.has("recent"), true);
+  assert.ok(db.queries.some(({ sql }) => sql.startsWith("DELETE FROM enquiry_rate_limits")));
+});
+
+test("signed upload binds overwrite=false and the full accepted Cloudinary parameter set into the signature", async () => {
+  const profileFetch = async () => Response.json({ fields: { role: { stringValue: "editor" }, is_active: { booleanValue: true } } });
   const sign = () => handleRequest(request("/media/sign-upload", {
     method: "POST",
     headers: { Authorization: "Bearer emulator-token", "Content-Type": "application/json" },
     body: JSON.stringify({ assetType: "gallery" })
-  }), baseEnv, { verifyToken: async () => ({ sub: "teacher-1", role: "teacher" }), fetch: profileFetch });
+  }), baseEnv, { verifyToken: async () => ({ sub: "teacher-1", role: "editor" }), fetch: profileFetch });
 
   const first = await (await sign()).json();
   assert.equal(first.parameters.overwrite, "false", "initial uploads must be signed non-overwriting (SEC-03)");
-  assert.equal(first.parameters.max_file_size, String(8 * 1024 * 1024), "size limit must be covered by the signature (SEC-09)");
+  assert.equal("max_file_size" in first.parameters, false,
+    "Cloudinary does not accept max_file_size; including it invalidates the signed upload");
+  assert.deepEqual(Object.keys(first.parameters).sort(), [
+    "allowed_formats", "eager", "folder", "overwrite", "public_id", "timestamp", "type"
+  ]);
   assert.equal(first.signature, await cloudinaryUploadSignature(first.parameters, baseEnv.CLOUDINARY_API_SECRET));
 
   const tamperedOverwrite = { ...first.parameters, overwrite: "true" };
@@ -274,7 +312,7 @@ test("replacement is refused before any deletion when the new asset cannot be ve
   let firestorePatches = 0;
   const firestoreFetch = async (url, options = {}) => {
     const path = new URL(url).pathname;
-    if (path.includes("/teachers/")) return Response.json({ fields: { role: { stringValue: "teacher" }, is_active: { booleanValue: true } } });
+    if (path.includes("/teachers/")) return Response.json({ fields: { role: { stringValue: "editor" }, is_active: { booleanValue: true } } });
     if (path.includes("/gallery/") && !options.method) return Response.json({ fields: {
       public_id: { stringValue: oldPublicId }, uploaded_by: { stringValue: "teacher-1" },
       status: { stringValue: "draft" }, is_published: { booleanValue: false }
@@ -291,7 +329,7 @@ test("replacement is refused before any deletion when the new asset cannot be ve
     method: "POST",
     headers: { Authorization: "Bearer emulator-token", "Content-Type": "application/json" },
     body: JSON.stringify({ documentId: "photo-1", oldPublicId, newPublicId, newFormat: "jpg" })
-  }), baseEnv, { verifyToken: async () => ({ sub: "teacher-1", role: "teacher" }), fetch: firestoreFetch, cloudFetch });
+  }), baseEnv, { verifyToken: async () => ({ sub: "teacher-1", role: "editor" }), fetch: firestoreFetch, cloudFetch });
   assert.equal(response.status, 400);
   assert.equal(cloudCalls.some((c) => c.method === "DELETE"), false, "old asset must survive a failed replacement");
   assert.equal(firestorePatches, 0, "record must not be repointed at an unverified asset");

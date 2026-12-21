@@ -135,6 +135,11 @@ articles, gallery items, albums and announcements:
   Cloudinary asset. Admins must approve before publishing; Owners may publish
   directly. Publishing requires the publisher's consent attestation and
   consistent publication fields. Consent is not independent verification.
+- Management ownership is stored in optional `managed_by` for articles, gallery
+  records and gallery albums. Only the Owner may assign or change it. Non-Owner
+  writes must preserve the existing value or keep it missing. `managed_by`
+  does not replace creator attribution (`author_id`, `uploaded_by`,
+  `created_by`) and does not loosen publication or workflow transitions.
 - Album and announcement Editors can create/edit eligible drafts and submit
   them. Admins review, approve and publish; Owners have full authority. Direct
   Editor/Admin publication without the required transition is denied by rules.

@@ -609,6 +609,158 @@ test("SEC-02: enquiries are unreadable to anonymous/editors, but admin workflow 
   }));
 });
 
+test("Owner can assign management ownership on articles, gallery records and albums", { skip }, async () => {
+  const stamp = new Date();
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = dbFor(context);
+    await api.setDoc(api.doc(db, "articles", "managedArticle"), {
+      title: "Managed article", slug: "managed-article", content: "<p>Body</p>",
+      author_id: TEACHER_A, author_name: "Original author", status: "draft",
+      is_published: false, published_at: null, created_at: stamp, updated_at: stamp
+    });
+  });
+  const ownerDb = dbFor(ownerCtx());
+  await assertAllowed(api.updateDoc(api.doc(ownerDb, "articles", "managedArticle"), {
+    managed_by: OWNER
+  }));
+  await assertAllowed(api.updateDoc(api.doc(ownerDb, "gallery", "photoA"), {
+    managed_by: OWNER
+  }));
+  await seedWorkflowRecord("gallery_albums", "managedAlbum", {
+    name: "Managed album", slug: "managed-album", description: "",
+    created_by: EDITOR, updated_by: EDITOR, status: "draft", is_published: false,
+    published_at: null, created_at: stamp, updated_at: stamp
+  });
+  await assertAllowed(api.updateDoc(api.doc(ownerDb, "gallery_albums", "managedAlbum"), {
+    managed_by: OWNER, updated_by: OWNER
+  }));
+});
+
+test("Owner-created content can include managed_by while non-Owner creation cannot assign it", { skip }, async () => {
+  const stamp = api.serverTimestamp();
+  const ownerDb = dbFor(ownerCtx());
+  const editorDb = dbFor(editorCtx());
+  await assertAllowed(api.setDoc(api.doc(ownerDb, "articles", "ownerManagedArticle"), {
+    title: "Owner article", slug: "owner-article", content: "<p>Body</p>",
+    author_id: OWNER, author_name: OWNER, managed_by: OWNER, status: "draft",
+    is_published: false, published_at: null, created_at: stamp, updated_at: stamp
+  }));
+  await assertDenied(api.setDoc(api.doc(editorDb, "articles", "editorManagedArticle"), {
+    title: "Editor article", slug: "editor-article", content: "<p>Body</p>",
+    author_id: EDITOR, author_name: EDITOR, managed_by: EDITOR, status: "draft",
+    is_published: false, published_at: null, created_at: stamp, updated_at: stamp
+  }));
+  await assertAllowed(api.setDoc(api.doc(editorDb, "gallery_albums", "editorAlbum"), {
+    name: "Editor album", slug: "editor-album", description: "",
+    created_by: EDITOR, updated_by: EDITOR, status: "draft", is_published: false,
+    published_at: null, created_at: stamp, updated_at: stamp
+  }));
+  await assertDenied(api.setDoc(api.doc(editorDb, "gallery_albums", "editorManagedAlbum"), {
+    name: "Editor managed album", slug: "editor-managed-album", description: "",
+    created_by: EDITOR, updated_by: EDITOR, managed_by: EDITOR, status: "draft", is_published: false,
+    published_at: null, created_at: stamp, updated_at: stamp
+  }));
+  await assertAllowed(api.setDoc(api.doc(ownerDb, "gallery_albums", "ownerManagedAlbum"), {
+    name: "Owner managed album", slug: "owner-managed-album", description: "",
+    created_by: OWNER, updated_by: OWNER, managed_by: OWNER, status: "draft", is_published: false,
+    published_at: null, created_at: stamp, updated_at: stamp
+  }));
+});
+
+test("non-Owners cannot assign or change managed_by and existing managers cannot be overwritten", { skip }, async () => {
+  const stamp = new Date();
+  await seedArticle("staffManagedArticle", {
+    author_id: EDITOR, author_name: EDITOR, managed_by: OWNER
+  });
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = dbFor(context);
+    await api.setDoc(api.doc(db, "gallery", "managedPhoto"), galleryRecord({
+      public_id: assetOf(TEACHER_A, "managed-photo"), asset_id: "asset-managed",
+      uploaded_by: TEACHER_A, managed_by: OWNER
+    }));
+    await api.setDoc(api.doc(db, "gallery_albums", "staffManagedAlbum"), {
+      name: "Staff managed album", slug: "staff-managed-album", description: "",
+      created_by: TEACHER_A, updated_by: TEACHER_A, managed_by: OWNER,
+      status: "draft", is_published: false, published_at: null,
+      created_at: stamp, updated_at: stamp
+    });
+  });
+  const editorDb = dbFor(teacherCtx());
+  const adminDb = dbFor(adminCtx());
+  await assertDenied(api.updateDoc(api.doc(editorDb, "articles", "staffManagedArticle"), {
+    managed_by: EDITOR
+  }));
+  await assertDenied(api.updateDoc(api.doc(adminDb, "articles", "staffManagedArticle"), {
+    managed_by: ADMIN
+  }));
+  await assertAllowed(api.updateDoc(api.doc(editorDb, "articles", "staffManagedArticle"), {
+    title: "Preserved manager title"
+  }));
+  await assertDenied(api.updateDoc(api.doc(editorDb, "gallery", "managedPhoto"), {
+    managed_by: TEACHER_A
+  }));
+  await assertDenied(api.updateDoc(api.doc(adminDb, "gallery", "managedPhoto"), {
+    managed_by: ADMIN
+  }));
+  await assertAllowed(api.updateDoc(api.doc(editorDb, "gallery", "managedPhoto"), {
+    caption: "Manager preserved caption"
+  }));
+  await assertDenied(api.updateDoc(api.doc(editorDb, "gallery_albums", "staffManagedAlbum"), {
+    managed_by: EDITOR, updated_by: EDITOR
+  }));
+  await assertDenied(api.updateDoc(api.doc(adminDb, "gallery_albums", "staffManagedAlbum"), {
+    managed_by: ADMIN, updated_by: ADMIN
+  }));
+  await assertAllowed(api.updateDoc(api.doc(editorDb, "gallery_albums", "staffManagedAlbum"), {
+    name: "Preserved manager album", updated_by: TEACHER_A
+  }));
+});
+
+test("missing managed_by remains compatible while creator attribution stays immutable", { skip }, async () => {
+  const stamp = new Date();
+  await seedArticle("noManagerArticle", { author_id: EDITOR, author_name: EDITOR });
+  await seedWorkflowRecord("gallery_albums", "noManagerAlbum", {
+    name: "No manager album", slug: "no-manager-album", description: "",
+    created_by: TEACHER_A, updated_by: TEACHER_A, status: "draft", is_published: false,
+    published_at: null, created_at: stamp, updated_at: stamp
+  });
+  const editorDb = dbFor(teacherCtx());
+  await assertAllowed(api.updateDoc(api.doc(editorDb, "articles", "noManagerArticle"), {
+    title: "Compatible article"
+  }));
+  await assertAllowed(api.updateDoc(api.doc(editorDb, "gallery", "photoA"), {
+    caption: "Compatible missing manager"
+  }));
+  await assertAllowed(api.updateDoc(api.doc(editorDb, "gallery_albums", "noManagerAlbum"), {
+    name: "Compatible album", updated_by: TEACHER_A
+  }));
+  await assertDenied(api.updateDoc(api.doc(editorDb, "gallery_albums", "noManagerAlbum"), {
+    created_by: ADMIN, updated_by: TEACHER_A
+  }));
+  await assertDenied(api.updateDoc(api.doc(dbFor(adminCtx()), "articles", "noManagerArticle"), {
+    author_id: ADMIN
+  }));
+});
+
+test("managed_by does not loosen existing publication and workflow restrictions", { skip }, async () => {
+  const stamp = new Date();
+  await seedArticle("managedFlowArticle", {
+    author_id: EDITOR, author_name: EDITOR, managed_by: OWNER, status: "draft"
+  });
+  await assertDenied(api.updateDoc(api.doc(dbFor(editorCtx()), "articles", "managedFlowArticle"), {
+    status: "published", is_published: true, published_at: stamp
+  }));
+  await assertDenied(api.updateDoc(api.doc(dbFor(editorCtx()), "articles", "managedFlowArticle"), {
+    status: "approved"
+  }));
+  await assertDenied(api.updateDoc(api.doc(dbFor(adminCtx()), "articles", "managedFlowArticle"), {
+    status: "published", is_published: true, published_at: api.serverTimestamp()
+  }));
+  await assertAllowed(api.updateDoc(api.doc(dbFor(ownerCtx()), "articles", "managedFlowArticle"), {
+    status: "published", is_published: true, published_at: api.serverTimestamp()
+  }));
+});
+
 test("rules source sanity: no permissive catch-all", { skip }, () => {
   assert.match(rulesText, /match \/\{document=\*\*\} \{ allow read, write: if false; \}/);
   assert.doesNotMatch(rulesText, /allow read, write: if true/);

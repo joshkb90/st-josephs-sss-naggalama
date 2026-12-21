@@ -42,6 +42,19 @@ test("public content rejects unrecognized fields and staff roles cannot be chang
   assert.match(rules, /match \/audit_logs\/\{logId\}[\s\S]*?allow read: if isAdmin\(\)/);
 });
 
+test("management ownership is optional, validated and Owner-controlled", () => {
+  assert.match(rules, /function validManagedBy\(data\)/);
+  assert.match(rules, /function initialManagedByAllowed\(data\)/);
+  assert.match(rules, /function managedByUpdateAllowed\(before, after\)/);
+  assert.match(rules, /data\.managed_by is string && data\.managed_by\.size\(\) > 0 && data\.managed_by\.size\(\) <= 128/);
+  assert.match(rules, /after\.get\('managed_by', null\) == before\.get\('managed_by', null\)/);
+  for (const whitelist of [
+    /'author_id', 'author_name', 'managed_by'/,
+    /'uploaded_by', 'managed_by'/,
+    /'created_by', 'updated_by', 'managed_by'/
+  ]) assert.match(rules, whitelist);
+});
+
 test("publication state requires matching timestamps and gallery consent evidence", () => {
   assert.match(rules, /function validArticlePublication\(data\)/);
   assert.match(rules, /function validGalleryPublication\(before, after\)/);

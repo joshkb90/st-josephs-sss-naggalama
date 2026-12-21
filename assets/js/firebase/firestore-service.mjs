@@ -113,7 +113,7 @@ export async function deleteGalleryAlbum(id) {
   const editable = photos.docs.filter((item) => {
     if (ADMIN_ROLES.includes(role)) return true;
     const data = item.data();
-    return data.uploaded_by === user.uid && data.is_published === false
+    return (data.managed_by === user.uid || data.uploaded_by === user.uid) && data.is_published === false
       && ["draft", "changes_requested", "rejected", "archived"].includes(data.status);
   });
   for (const item of editable) {
@@ -161,7 +161,7 @@ export async function listStaffRecords(collectionName, limitCount = 200) {
 }
 
 export async function saveArticle(input, existingId = null) {
-  const { user } = await requireRole(...CONTENT_ROLES);
+  const { user, role } = await requireRole(...CONTENT_ROLES);
   const { db, firestoreSdk } = await getFirebaseServices();
   const data = {
     title: cleanText(input.title, 180, "Title"),
@@ -178,6 +178,8 @@ export async function saveArticle(input, existingId = null) {
     if (!authorName) throw new Error("Your staff profile needs a display name before you can create an article.");
     data.author_id = user.uid;
     data.author_name = authorName;
+    // Only the Owner may assign management ownership. Creator attribution stays separate.
+    if (role === "owner") data.managed_by = user.uid;
     data.status = "draft";
     data.created_at = firestoreSdk.serverTimestamp();
     const ref = await firestoreSdk.addDoc(firestoreSdk.collection(db, COLLECTIONS.articles), data);
@@ -524,15 +526,18 @@ export async function listArticleRevisions(articleId, limitCount = 50) {
 }
 
 export async function createGalleryAlbum(input) {
-  const { user } = await requireRole(...CONTENT_ROLES);
+  const { user, role } = await requireRole(...CONTENT_ROLES);
   const { db, firestoreSdk } = await getFirebaseServices();
   const name = cleanText(input.name, 120, "Album name");
-  const ref = await firestoreSdk.addDoc(firestoreSdk.collection(db, COLLECTIONS.galleryAlbums), {
+  const record = {
     name, slug: cleanText(input.slug, 120, "Album slug").toLowerCase().replace(/[^a-z0-9-]/g, "-"),
     description: String(input.description || "").trim().slice(0, 1000),
     created_by: user.uid, status: "draft", is_published: false, sort_order: Number(input.sort_order) || 0,
     created_at: firestoreSdk.serverTimestamp(), updated_at: firestoreSdk.serverTimestamp()
-  });
+  };
+  // Only the Owner may assign management ownership. Creator attribution stays separate.
+  if (role === "owner") record.managed_by = user.uid;
+  const ref = await firestoreSdk.addDoc(firestoreSdk.collection(db, COLLECTIONS.galleryAlbums), record);
   return { id: ref.id };
 }
 

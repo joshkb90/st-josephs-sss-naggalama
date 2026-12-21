@@ -13,6 +13,11 @@
       var isAdmin = ["owner", "admin"].indexOf(api.profile.role) >= 0;
       var isEditor = ["owner", "admin", "editor"].indexOf(api.profile.role) >= 0;
       var uid = api.user.uid;
+      // managed_by is management ownership; uploaded_by stays the uploader and
+      // Cloudinary folder attribution. Existing staff draft permissions remain
+      // based on uploaded_by.
+      function managesPhoto(p) { return !!p && p.managed_by === uid; }
+      function uploadedByUser(p) { return !!p && p.uploaded_by === uid; }
 
       function extension(file) {
         var m = String(file.name || "").toLowerCase().match(/\.(jpe?g|png|webp)$/);
@@ -25,7 +30,7 @@
         return true;
       }
       function canEditPhoto(p) {
-        var owner = p.uploaded_by === uid;
+        var owner = uploadedByUser(p) || managesPhoto(p);
         var editableStatuses = ["draft", "changes_requested", "rejected"];
         return isAdmin || (owner && p.is_published !== true && editableStatuses.indexOf(p.status) >= 0);
       }
@@ -39,7 +44,7 @@
         }).join("");
       }
       function controls(p) {
-        var owner = p.uploaded_by === uid;
+        var owner = uploadedByUser(p) || managesPhoto(p);
         var canEdit = canEditPhoto(p);
         var canSubmit = owner && ["draft", "changes_requested", "rejected"].indexOf(p.status) >= 0;
         var canDelete = isAdmin || (owner && p.is_published !== true

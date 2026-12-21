@@ -1,3 +1,12 @@
+import {
+  CONTENT_COLLECTIONS,
+  EXPECTED_PROJECT_ID,
+  booleanValue,
+  classifyOwnerAttribution,
+  planOwnerAttribution,
+  stringValue
+} from "./content-migration-planner.mjs";
+
 const CERT_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 // Least privilege: Firestore datastore access, Identity Toolkit staff management,
@@ -8,6 +17,7 @@ const MAX_BODY_BYTES = 16 * 1024;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const ALLOWED_FORMATS = ["jpg", "jpeg", "png", "webp"];
 const STAFF_ROLES = new Set(["owner", "admin", "editor"]);
+const OWNER_ROLES = new Set(["owner"]);
 const ADMIN_ROLES = new Set(["owner", "admin"]);
 const EDITORIAL_ROLES = new Set(["owner", "admin", "editor"]);
 const LEGACY_ROLES = new Set(["super_admin", "teacher", "viewer"]);
@@ -18,7 +28,12 @@ const AUDIT_POLICIES = Object.freeze({
   gallery_register: { entity: "gallery", roles: EDITORIAL_ROLES, details: ["role"] },
   gallery_delete: { entity: "gallery", roles: EDITORIAL_ROLES, details: ["role"] },
   gallery_replace: { entity: "gallery", roles: EDITORIAL_ROLES, details: ["ownerFolder", "oldAssetRemoved"] },
-  gallery_cleanup: { entity: "gallery", roles: ADMIN_ROLES, details: ["processed", "remaining"] }
+  gallery_cleanup: { entity: "gallery", roles: ADMIN_ROLES, details: ["processed", "remaining"] },
+  content_owner_migration: {
+    entity: "content_ownership",
+    roles: OWNER_ROLES,
+    details: ["articles_updated", "gallery_updated", "albums_updated", "skipped", "failed"]
+  }
 });
 const RATE = new Map();
 let certCache = null;
@@ -1017,6 +1032,8 @@ async function registerGalleryRecord(request, env, claims, cloudFetch = fetch, f
     is_published: firestoreBool(false), created_at: { timestampValue: now },
     updated_at: { timestampValue: now }
   };
+  // Only the Owner may assign management ownership. Creator attribution stays separate.
+  if (claims.role === "owner") galleryFields.managed_by = firestoreString(claims.sub);
   const registryFields = {
     asset_id: firestoreString(asset.asset_id), public_id: firestoreString(publicId),
     owner_uid: firestoreString(claims.sub), gallery_id: firestoreString(id),
@@ -1477,6 +1494,84 @@ async function submitEnquiry(request, env, fetcher = fetch) {
   return responseJson(201, { ok: true });
 }
 
+function emptyMigrationBucket() {
+  return { total: 0, byCollection: { articles: 0, gallery: 0, gallery_albums: 0 }, reasons: {} };
+}
+
+async function listMigrationCollection(env, collection, accessToken, fetcher = fetch) {
+  const documents = [];
+  let pageToken = "";
+  do {
+    const query = new URLSearchParams({ pageSize: "300" });
+    if (pageToken) query.set("pageToken", pageToken);
+    const url = `${fireStoreDocumentUrl(env, collection)}?${query}&key=${encodeURIComponent(env.FIREBASE_API_KEY)}`;
+    const response = await firestoreRequest(url, accessToken, {}, fetcher);
+    if (!response.ok) throw ownershipError(503, "Content records could not be read.");
+    const result = await response.json().catch(() => ({}));
+    for (const document of result.documents || []) {
+      documents.push({
+        id: String(document.name || "").split("/").pop(),
+        updateTime: document.updateTime,
+        fields: document.fields || {}
+      });
+    }
+    pageToken = result.nextPageToken || "";
+  } while (pageToken);
+  return documents;
+}
+
+async function verifyInitialOwnerForMigration(env, claims, accessToken, fetcher = fetch) {
+  const { claims: authClaims } = await lookupAuthUser(env, claims.sub, accessToken, fetcher);
+  if (authClaims.role !== "owner") throw ownershipError(403, "This account does not have the Owner role.");
+  const [profile, ownership, marker] = await Promise.all([
+    readFirestoreTransactionDocument(env, `teachers/${encodeURIComponent(claims.sub)}`, "", accessToken, fetcher),
+    readFirestoreTransactionDocument(env, "platform_state/ownership", "", accessToken, fetcher),
+    readFirestoreTransactionDocument(env, "platform_state/owner_bootstrap", "", accessToken, fetcher)
+  ]);
+  if (!profile || stringValue(profile, "uid") !== claims.sub
+    || stringValue(profile, "role") !== "owner" || !booleanValue(profile, "is_active")) {
+    throw ownershipError(403, "The signed-in account is not an active Owner.");
+  }
+  if (!ownership || stringValue(ownership, "owner_uid") !== claims.sub) {
+    throw ownershipError(403, "The signed-in account is not the current Owner.");
+  }
+  if (!marker || stringValue(marker, "owner_uid") !== claims.sub || !booleanValue(marker, "completed")) {
+    throw ownershipError(403, "The signed-in account is not the initial Owner.");
+  }
+}
+
+async function contentMigrationDryRun(env, claims, fetcher = fetch) {
+  requireRole(claims, "owner");
+  if (env.FIREBASE_PROJECT_ID !== EXPECTED_PROJECT_ID) {
+    throw ownershipError(403, "Content migration is not enabled for this Firebase project.");
+  }
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(claims.sub || "")) {
+    throw ownershipError(403, "The Owner account identifier is invalid.");
+  }
+  requiredEnv(env, ["FIREBASE_PROJECT_ID", "FIREBASE_API_KEY", "FIREBASE_SERVICE_ACCOUNT_EMAIL", "FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY"]);
+  const accessToken = await serviceAccessToken(env, fetcher);
+  await verifyInitialOwnerForMigration(env, claims, accessToken, fetcher);
+  const summary = {
+    total: 0,
+    eligible: emptyMigrationBucket(),
+    skipped: emptyMigrationBucket(),
+    ambiguous: emptyMigrationBucket()
+  };
+  for (const collection of CONTENT_COLLECTIONS) {
+    const documents = await listMigrationCollection(env, collection, accessToken, fetcher);
+    for (const document of documents) {
+      const plan = planOwnerAttribution(collection, document, claims.sub);
+      const category = classifyOwnerAttribution(plan);
+      const bucket = summary[category];
+      summary.total += 1;
+      bucket.total += 1;
+      bucket.byCollection[collection] += 1;
+      bucket.reasons[plan.reason] = (bucket.reasons[plan.reason] || 0) + 1;
+    }
+  }
+  return responseJson(200, { ok: true, mode: "dry-run", summary });
+}
+
 export async function handleRequest(request, env, deps = {}) {
   const cors = corsFor(request, env);
   if (!cors) return responseJson(403, { error: "This website origin is not allowed." });
@@ -1500,6 +1595,9 @@ export async function handleRequest(request, env, deps = {}) {
       return withCors(await previewGalleryImage(id, env, claims, token, fetcher, cloudFetch), cors);
     }
     const claims = await authenticate(request, env, verifier, fetcher);
+    if (request.method === "GET" && url.pathname === "/ownership/content-migration/dry-run") {
+      return withCors(await contentMigrationDryRun(env, claims, fetcher), cors);
+    }
     if (url.pathname.startsWith("/ownership/transfer/")) {
       requireRole(claims, "owner");
       requiredEnv(env, ["FIREBASE_PROJECT_ID", "FIREBASE_API_KEY"]);

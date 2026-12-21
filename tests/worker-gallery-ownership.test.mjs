@@ -64,6 +64,7 @@ function doc({ publicId, owner, status = "draft", published = false }) {
 
 const asTeacher1 = { verifyToken: async () => ({ sub: "teacher-1", role: "editor" }) };
 const asAdmin = { verifyToken: async () => ({ sub: "admin1", role: "admin" }) };
+const asOwner = { verifyToken: async () => ({ sub: "owner-1", role: "owner" }) };
 const authHeaders = { Authorization: "Bearer test-token", "Content-Type": "application/json" };
 
 function imageCloudFetch() {
@@ -235,10 +236,50 @@ test("gallery registration atomically creates a draft and private asset-registry
   const registryWrite = committedWrites.find((write) => write.update?.name.endsWith("/gallery_asset_registry/" + assetId));
   assert.equal(galleryWrite.update.fields.status.stringValue, "draft");
   assert.equal(galleryWrite.update.fields.uploaded_by.stringValue, "teacher-1");
+  assert.equal(galleryWrite.update.fields.managed_by, undefined, "non-Owner registration must not assign managed_by");
   assert.equal(registryWrite.update.fields.status.stringValue, "active");
   assert.equal(registryWrite.update.fields.cleanup_complete.booleanValue, false);
   assert.equal(auditFields.actor_uid.stringValue, "teacher-1");
   assert.equal(auditFields.actor_role.stringValue, "editor");
+});
+
+test("Owner gallery registration records managed_by while keeping uploaded_by creator attribution", async () => {
+  const ownerAsset = "school/gallery/owner-1/owner-1-photo-1";
+  const assetId = "asset-owner-register";
+  const createdAt = new Date().toISOString();
+  let committedWrites = [];
+  const fetch = async (url, options = {}) => {
+    const path = new URL(url).pathname;
+    if (path.endsWith("/teachers/owner-1")) return Response.json({
+      fields: { role: { stringValue: "owner" }, is_active: { booleanValue: true } }
+    });
+    if (path.endsWith("/platform_state/ownership")) return Response.json({
+      fields: { owner_uid: { stringValue: "owner-1" } }
+    });
+    if (String(url).includes("oauth2.googleapis.com/token")) return Response.json({ access_token: "service-token", expires_in: 3600 });
+    if (path.endsWith("/documents:beginTransaction")) return Response.json({ transaction: "owner-register-tx" });
+    if (path.endsWith(`/gallery_asset_registry/${assetId}`)) return new Response("missing", { status: 404 });
+    if (path.endsWith("/documents:runQuery")) return Response.json([]);
+    if (path.endsWith("/documents:commit")) {
+      committedWrites = JSON.parse(options.body).writes;
+      return Response.json({});
+    }
+    if (path.endsWith("/audit_logs")) return Response.json({});
+    throw new Error(`Unexpected Firestore request ${options.method || "GET"} ${path}`);
+  };
+  const cloudFetch = async () => Response.json({
+    public_id: ownerAsset, type: "authenticated", resource_type: "image",
+    format: "jpg", asset_id: assetId, bytes: 4, created_at: createdAt
+  });
+  const response = await handleRequest(request("/media/register", {
+    method: "POST", headers: authHeaders,
+    body: JSON.stringify({ publicId: ownerAsset, assetId, format: "jpg", title: "Owner photo" })
+  }), envWithServiceAccount("owner-gallery-registration"), { ...asOwner, fetch, cloudFetch });
+  assert.equal(response.status, 201);
+  const result = await response.json();
+  const galleryWrite = committedWrites.find((write) => write.update?.name.endsWith("/gallery/" + result.id));
+  assert.equal(galleryWrite.update.fields.uploaded_by.stringValue, "owner-1");
+  assert.equal(galleryWrite.update.fields.managed_by.stringValue, "owner-1");
 });
 
 test("a stale gallery delete cannot remove an asset after the record changes", async () => {

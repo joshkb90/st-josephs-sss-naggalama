@@ -18,14 +18,25 @@ service cloud.firestore {
     function isEditor() { return hasStaffProfile() && request.auth.token.role in ['owner', 'admin', 'editor']; }
     function isStaff() { return isEditor(); }
     function owns(field) { return signedIn() && resource.data[field] == request.auth.uid; }
+    function validManagedBy(data) {
+      return !('managed_by' in data)
+        || (data.managed_by is string && data.managed_by.size() > 0 && data.managed_by.size() <= 128);
+    }
+    function initialManagedByAllowed(data) {
+      return !('managed_by' in data) || isOwner();
+    }
+    function managedByUpdateAllowed(before, after) {
+      return isOwner() || after.get('managed_by', null) == before.get('managed_by', null);
+    }
     function validArticlePublication(data) {
       return data.status == 'published'
         ? data.get('is_published', false) == true && data.get('published_at', null) is timestamp
         : data.get('is_published', false) == false && data.get('published_at', null) == null;
     }
     function validArticle(data) {
-      return data.keys().hasOnly(['title', 'slug', 'excerpt', 'content', 'category', 'featured_image_url', 'author_id', 'author_name', 'status', 'is_published', 'created_at', 'updated_at', 'submitted_at', 'published_at'])
+      return data.keys().hasOnly(['title', 'slug', 'excerpt', 'content', 'category', 'featured_image_url', 'author_id', 'author_name', 'managed_by', 'status', 'is_published', 'created_at', 'updated_at', 'submitted_at', 'published_at'])
         && data.keys().hasAll(['title', 'slug', 'content', 'status', 'author_id', 'created_at', 'updated_at'])
+        && validManagedBy(data)
         && data.title is string && data.title.size() > 0 && data.title.size() <= 180
         && data.slug is string && data.slug.matches('^[a-z0-9-]{1,180}$')
         && data.content is string && data.content.size() > 0 && data.content.size() <= 100000
@@ -82,6 +93,7 @@ service cloud.firestore {
       return isEditor()
         && before.status in ['draft', 'changes_requested', 'rejected', 'archived']
         && validArticle(after)
+        && managedByUpdateAllowed(before, after)
         && articleIdentityUnchanged(before, after)
         && editorArticleTransitionAllowed(before, after)
         && after.updated_at == request.time
@@ -93,8 +105,9 @@ service cloud.firestore {
         ]);
     }
     function validGallery(data) {
-      return data.keys().hasOnly(['public_id', 'format', 'asset_id', 'title', 'caption', 'description', 'album_id', 'uploaded_by', 'status', 'is_published', 'sort_order', 'created_at', 'updated_at', 'published_at', 'consent_confirmed_at', 'consent_confirmed_by', 'cleanup_public_id'])
+      return data.keys().hasOnly(['public_id', 'format', 'asset_id', 'title', 'caption', 'description', 'album_id', 'uploaded_by', 'managed_by', 'status', 'is_published', 'sort_order', 'created_at', 'updated_at', 'published_at', 'consent_confirmed_at', 'consent_confirmed_by', 'cleanup_public_id'])
         && data.keys().hasAll(['public_id', 'format', 'title', 'status', 'uploaded_by', 'is_published'])
+        && validManagedBy(data)
         && data.public_id is string && data.public_id.size() > 0 && data.public_id.size() <= 500
         && data.format in ['jpg', 'jpeg', 'png', 'webp']
         && data.title is string && data.title.size() <= 180
@@ -182,8 +195,9 @@ service cloud.firestore {
         && (!('expires_at' in data) || data.expires_at == null || data.expires_at is timestamp);
     }
     function validAlbum(data) {
-      return data.keys().hasOnly(['name', 'slug', 'description', 'created_by', 'updated_by', 'status', 'is_published', 'sort_order', 'created_at', 'updated_at', 'submitted_at', 'published_at'])
+      return data.keys().hasOnly(['name', 'slug', 'description', 'created_by', 'updated_by', 'managed_by', 'status', 'is_published', 'sort_order', 'created_at', 'updated_at', 'submitted_at', 'published_at'])
         && data.keys().hasAll(['name', 'slug', 'created_by', 'status', 'is_published', 'created_at', 'updated_at'])
+        && validManagedBy(data)
         && data.name is string && data.name.size() > 0 && data.name.size() <= 120
         && data.slug is string && data.slug.matches('^[a-z0-9-]{1,120}$')
         && data.created_by is string && data.is_published is bool
@@ -254,10 +268,12 @@ service cloud.firestore {
       allow get, list: if resource.data.status == 'published' || isEditor();
       allow create: if isStaff() && validArticle(request.resource.data)
         && articleAuthorMatchesProfile(request.resource.data)
+        && initialManagedByAllowed(request.resource.data)
         && request.resource.data.status == 'draft'
         && request.resource.data.created_at == request.time
         && request.resource.data.updated_at == request.time;
       allow update: if (isAdmin() && validArticle(request.resource.data)
+          && managedByUpdateAllowed(resource.data, request.resource.data)
           && articleIdentityUnchanged(resource.data, request.resource.data)
           && articleTransitionAllowed(resource.data, request.resource.data)
           && articleSubmissionTimestampUnchangedOrNow(resource.data, request.resource.data)
@@ -282,6 +298,7 @@ service cloud.firestore {
         || isEditor();
       allow create: if false;
       allow update: if (isAdmin() && validGallery(request.resource.data)
+          && managedByUpdateAllowed(resource.data, request.resource.data)
           && validGalleryPublication(resource.data, request.resource.data)
           && galleryTransitionAllowed(resource.data, request.resource.data)
           && galleryConsentUnchangedOrConfirmedByPublisher(resource.data, request.resource.data)
@@ -293,6 +310,7 @@ service cloud.firestore {
         || (isEditor() && owns('uploaded_by') && resource.data.is_published == false
           && resource.data.status in ['draft', 'changes_requested', 'rejected', 'archived']
           && validGallery(request.resource.data)
+          && managedByUpdateAllowed(resource.data, request.resource.data)
           && validGalleryPublication(resource.data, request.resource.data)
           && editorGalleryTransitionAllowed(resource.data, request.resource.data)
           && galleryConsentUnchangedOrConfirmedByPublisher(resource.data, request.resource.data)
@@ -311,9 +329,11 @@ service cloud.firestore {
       allow get, list: if resource.data.is_published == true || isEditor();
       allow create: if isStaff() && validAlbum(request.resource.data)
         && request.resource.data.created_by == request.auth.uid
+        && initialManagedByAllowed(request.resource.data)
         && request.resource.data.status == 'draft' && request.resource.data.is_published == false
         && request.resource.data.created_at == request.time && request.resource.data.updated_at == request.time;
       allow update: if (isAdmin() && validAlbum(request.resource.data)
+          && managedByUpdateAllowed(resource.data, request.resource.data)
           && contentIdentityUnchanged(resource.data, request.resource.data)
           && adminContentTransitionAllowed(resource.data, request.resource.data)
           && contentSubmissionTimestampValid(resource.data, request.resource.data)
@@ -321,6 +341,7 @@ service cloud.firestore {
         || (isEditor() && owns('created_by')
           && contentWorkflowStatus(resource.data) in ['draft', 'changes_requested', 'rejected', 'archived']
           && validAlbum(request.resource.data)
+          && managedByUpdateAllowed(resource.data, request.resource.data)
           && contentIdentityUnchanged(resource.data, request.resource.data)
           && editorContentTransitionAllowed(resource.data, request.resource.data)
           && contentSubmissionTimestampValid(resource.data, request.resource.data)

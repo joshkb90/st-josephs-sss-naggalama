@@ -15,6 +15,46 @@
   var CDN = "https://www.gstatic.com/firebasejs/" + SDK_VERSION;
   var servicesPromise = null;
 
+  function addStaffPortalLink() {
+    var topbar = document.querySelector(".topbar .wrap");
+    if (!topbar || topbar.querySelector(".tb-staff-portal")) return;
+    var right = topbar.querySelector(".tb-right");
+    if (!right) {
+      right = document.createElement("span");
+      right.className = "tb-right";
+      topbar.appendChild(right);
+    }
+    if (!document.currentScript || !document.currentScript.src) return;
+    var link = document.createElement("a");
+    link.className = "tb-item tb-staff-portal";
+    link.href = new URL("../../../admin/login.html", document.currentScript.src).href;
+    link.setAttribute("aria-label", "Staff Portal sign in");
+    var icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    icon.setAttribute("viewBox", "0 0 24 24");
+    icon.setAttribute("fill", "none");
+    icon.setAttribute("stroke", "currentColor");
+    icon.setAttribute("stroke-width", "2");
+    icon.setAttribute("stroke-linecap", "round");
+    icon.setAttribute("stroke-linejoin", "round");
+    icon.setAttribute("aria-hidden", "true");
+    icon.setAttribute("focusable", "false");
+    var person = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    person.setAttribute("d", "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2");
+    var head = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    head.setAttribute("cx", "12");
+    head.setAttribute("cy", "7");
+    head.setAttribute("r", "4");
+    icon.appendChild(person);
+    icon.appendChild(head);
+    var label = document.createElement("span");
+    label.textContent = "Staff Portal";
+    link.appendChild(icon);
+    link.appendChild(label);
+    right.appendChild(link);
+  }
+
+  addStaffPortalLink();
+
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];

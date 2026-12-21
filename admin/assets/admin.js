@@ -153,6 +153,10 @@
   function isAdmin() { return profile && ["owner", "admin"].indexOf(profile.role) >= 0; }
   function isEditor() { return profile && ["owner", "admin", "editor"].indexOf(profile.role) >= 0; }
   function canCreateContent() { return isEditor(); }
+  // Management ownership (managed_by) is separate from creator attribution.
+  // Existing staff draft permissions still follow creator fields unchanged.
+  function managesContent(record) { return !!(record && record.managed_by === user.uid); }
+  function createdByUser(record, field) { return !!(record && record[field] === user.uid); }
   function slugify(s) {
     return String(s || "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "article";
   }
@@ -341,7 +345,8 @@
           var shown = statusFilter === "all" ? cached : cached.filter(function (a) { return a.status === statusFilter; });
           if (!shown.length) { listEl.innerHTML = '<div class="empty">No articles in this view yet.</div>'; return; }
           listEl.innerHTML = shown.map(function (a) {
-            var own = a.author_id === user.uid;
+            var creatorOwned = createdByUser(a, "author_id");
+            var own = managesContent(a) || creatorOwned;
             var canEdit = isAdmin() || (own && ["draft", "changes_requested", "rejected"].indexOf(a.status) >= 0);
             var canSubmit = own && ["draft", "changes_requested", "rejected"].indexOf(a.status) >= 0;
             var canDelete = isAdmin() || (own && ["draft", "rejected", "archived"].indexOf(a.status) >= 0);
@@ -592,7 +597,7 @@
           cachedAlbums = rows.sort(function (a, b) { return (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0); });
           $("albumList").innerHTML = cachedAlbums.length ? cachedAlbums.map(function (a) {
             var status = a.status || (a.is_published ? "published" : "draft");
-            var editorOwned = a.created_by === user.uid;
+            var editorOwned = managesContent(a) || createdByUser(a, "created_by");
             var editorDraft = editorOwned && ["draft", "changes_requested", "rejected"].indexOf(status) >= 0;
             var canEdit = isAdmin() || editorDraft;
             var canDelete = isAdmin() || (editorOwned && status !== "published");
@@ -658,7 +663,7 @@
           cached = rows.sort(function (a, b) { return millis(b.created_at) - millis(a.created_at); });
           $("annList").innerHTML = cached.length ? cached.map(function (a) {
             var status = a.status || (a.is_published ? "published" : "draft");
-            var editorOwned = a.created_by === user.uid;
+            var editorOwned = managesContent(a) || createdByUser(a, "created_by");
             var editorDraft = editorOwned && ["draft", "changes_requested", "rejected"].indexOf(status) >= 0;
             var canEdit = isAdmin() || editorDraft;
             var canDelete = isAdmin() || (editorOwned && status !== "published");

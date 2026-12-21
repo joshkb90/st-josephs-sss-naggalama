@@ -73,6 +73,9 @@ p{margin:0 0 1.1em}
 .topbar .tb-item{display:inline-flex;align-items:center;gap:.5em}
 .topbar svg{width:14px;height:14px;opacity:.85}
 .topbar .tb-right{display:flex;gap:1.6em;flex-wrap:wrap}
+.topbar .tb-staff-portal{display:inline-flex;align-items:center;gap:.45em;padding:.18em .55em;border:1px solid rgba(201,217,234,.42);border-radius:999px;white-space:nowrap;line-height:1.35}
+.topbar .tb-staff-portal svg{width:13px;height:13px;flex:none}
+.topbar .tb-staff-portal:focus-visible{outline:2px solid #E9CE7A;outline-offset:2px}
 
 /* ---------- header / nav ---------- */
 .site-header{position:sticky;top:0;z-index:60;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line-cream);transition:box-shadow .2s ease}

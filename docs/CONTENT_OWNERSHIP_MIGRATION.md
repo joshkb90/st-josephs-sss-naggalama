@@ -83,3 +83,10 @@ node scripts/owner-content-migration.mjs --apply `
 Apply uses Firestore update masks and each document's observed `updateTime` as a precondition. Only `managed_by` is changed. Each apply run writes an aggregate `content_owner_migration` entry to `audit_logs` with validated integer detail counts. The terminal summary lists updated, skipped, and failed records. If a conditional write fails, the record is reported as failed and is not retried automatically. If data updates succeed but the audit write fails, the summary reports `partialSuccess: true` and `outcome: "updates-applied-audit-failed"` with a warning. Updates are not rolled back.
 
 This migration has **not** been run against Firebase. Do not run `--apply` without explicit authorization to modify production content.
+
+## Dry-run methods
+
+There are two read-only dry-run methods.
+
+- The local CLI (`node scripts/owner-content-migration.mjs --dry-run`) reports candidate and skipped document paths with reasons.
+- The Cloudflare Worker endpoint (`GET /ownership/content-migration/dry-run`) returns aggregate counts, collection summaries and reason counts only. It does not expose individual document paths or document content.

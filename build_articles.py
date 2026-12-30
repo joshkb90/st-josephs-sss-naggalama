@@ -3,7 +3,7 @@
 Run:  python build_articles.py   (from project root)
 All article text is preserved verbatim from the original site export.
 """
-import json, os, re, html
+import json, os, re, html, struct
 
 WS = os.path.dirname(os.path.abspath(__file__))
 
@@ -41,6 +41,51 @@ FEAT = {
 
 def web_name(base):
     return os.path.splitext(base)[0] + '.jpg'
+
+def img_size(path):
+    """Read intrinsic width and height from a local JPEG or PNG without extra dependencies."""
+    try:
+        with open(path, 'rb') as f:
+            d = f.read(32)
+            if d[:8] == b'\x89PNG\r\n\x1a\n':
+                w, h = struct.unpack('>II', d[16:24])
+                return w, h
+            if d[:2] == b'\xff\xd8':
+                f.seek(2)
+                # Valid SOF markers: C0-C3, C5-C7, C9-CB, CD-CF.
+                # C4 (DHT), C8 (JPG) and CC (DAC) are not SOF markers.
+                sof_markers = set(range(0xC0, 0xD0)) - {0xC4, 0xC8, 0xCC}
+                while True:
+                    b = f.read(1)
+                    if not b:
+                        return None
+                    if b != b'\xff':
+                        continue
+                    m = f.read(1)
+                    while m == b'\xff':
+                        m = f.read(1)
+                    if not m:
+                        return None
+                    mv = m[0]
+                    if mv in sof_markers:
+                        f.read(3)
+                        data = f.read(4)
+                        if len(data) < 4:
+                            return None
+                        h, w = struct.unpack('>HH', data)
+                        return w, h
+                    if mv in (0xD8, 0xD9) or 0xD0 <= mv <= 0xD7:
+                        continue
+                    seg_data = f.read(2)
+                    if len(seg_data) < 2:
+                        return None
+                    seg = struct.unpack('>H', seg_data)[0]
+                    if seg < 2:
+                        return None
+                    f.seek(seg - 2, 1)
+    except (OSError, struct.error):
+        return None
+    return None
 
 def load():
     d = json.load(open(os.path.join(WS, 'content', 'posts.json'), encoding='utf-8'))
@@ -178,13 +223,19 @@ def page_shell(title, desc, active, prefix, body):
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
-<link rel="icon" href="{prefix}assets/img/web/Logo-1.jpg">
+<link rel="icon" href="{prefix}assets/img/favicon/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="{prefix}assets/img/favicon/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="{prefix}assets/img/favicon/favicon-16x16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="{prefix}assets/img/favicon/apple-touch-icon.png">
 <link rel="stylesheet" href="{prefix}assets/css/styles.css">
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to main content</a>
 {header(active, prefix)}
 {body}
 {footer(prefix)}
+<script src="{prefix}assets/js/firebase/config.js"></script>
+<script src="{prefix}assets/js/firebase/public-site.js"></script>
 <script src="{prefix}assets/js/main.js"></script>
 </body>
 </html>
@@ -216,7 +267,12 @@ def img_figure(url, alt, man, prefix):
     else:
         src = url  # fallback: original URL
     a = html.escape(alt or '', quote=True)
-    return f'<figure><img src="{src}" alt="{a}" loading="lazy"></figure>'
+    dims = ''
+    if local:
+        sz = img_size(os.path.join(WS, 'assets', 'img', 'web', web_name(local)))
+        if sz:
+            dims = f' width="{sz[0]}" height="{sz[1]}"'
+    return f'<figure><img src="{src}" alt="{a}"{dims} loading="lazy"></figure>'
 
 def render_body(text, man, prefix):
     blocks = [b.strip() for b in text.split('\n\n') if b.strip()]
@@ -288,11 +344,13 @@ def main():
         local = feat_local(p, man)
         hero = ''
         if local:
-            hero = f'<img class="article-hero-img" src="../assets/img/web/{web_name(local)}" alt="{html.escape(title, quote=True)}">'
+            _hs = img_size(os.path.join(WS, 'assets', 'img', 'web', web_name(local)))
+            _ha = f' width="{_hs[0]}" height="{_hs[1]}"' if _hs else ''
+            hero = f'<img class="article-hero-img" src="../assets/img/web/{web_name(local)}" alt="{html.escape(title, quote=True)}"{_ha}>'
         body_html = render_body(p['text'], man, '../')
         cats_str = ', '.join(c['name'] for c in p['cats'])
         body = f"""
-<main>
+<main id="main-content">
 <section class="page-hero"><div class="wrap">
   <nav class="breadcrumb" aria-label="Breadcrumb"><a href="../index.html">Home</a><span class="sep">/</span><a href="../news.html">News</a><span class="sep">/</span><span>{html.escape(cat)}</span></nav>
   <div class="article-wrap">
@@ -331,7 +389,7 @@ def main():
     named = [c for c in counts if c != 'Uncategorized' and counts[c] > 0]
     named.sort(key=lambda c: -counts[c])
     filter_defs = [('all', 'All News')] + [(c, c) for c in named] + [('Uncategorized', 'Uncategorized')]
-    fbtns = ''.join(f'<button class="fbtn{" active" if v=="all" else ""}" data-filter="{html.escape(v, quote=True)}">{html.escape(t)}</button>' for v, t in filter_defs)
+    fbtns = ''.join(f'<button type="button" class="fbtn{" active" if v=="all" else ""}" data-filter="{html.escape(v, quote=True)}" aria-pressed="{"true" if v=="all" else "false"}">{html.escape(t)}</button>' for v, t in filter_defs)
     cards = []
     for p in posts:
         title = clean_title(p)
@@ -349,7 +407,7 @@ def main():
     <div class="post-meta"><span>{ICONS['cal']} {fmt_date(p['date'])}</span><span>Andrew Kutesakwe</span></div>
   </div></article>""")
     body = f"""
-<main>
+<main id="main-content">
 <section class="page-hero"><div class="wrap">
   <nav class="breadcrumb" aria-label="Breadcrumb"><a href="index.html">Home</a><span class="sep">/</span><span>News</span></nav>
   <p class="eyebrow">The Naggalama Times &middot; School News</p>
@@ -357,8 +415,9 @@ def main():
   <p class="lede">Stories from campus &mdash; academic conferences, sports seasons, celebrations and student achievements from St.&nbsp;Joseph&rsquo;s Senior Secondary School Naggalama.</p>
 </div></section>
 <section class="section"><div class="wrap">
+  <h2 class="sr-only">Latest news and announcements</h2>
   <div class="filterbar" role="group" aria-label="Filter news by category">{fbtns}
-    <div class="searchbox">{ICONS['cal'].replace('<svg','<svg style="display:none"')}
+    <div class="searchbox">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
       <input type="search" id="newsSearch" placeholder="Search news&hellip;" aria-label="Search news">
     </div>
@@ -373,7 +432,7 @@ def main():
 </div></section>
 </main>"""
     with open(os.path.join(WS, 'news.html'), 'w', encoding='utf-8') as f:
-        f.write(page_shell('News & Announcements', 'Latest news, announcements and stories from St. Joseph\'s Senior Secondary School Naggalama.', 'news.html', '', body))
+        f.write(page_shell('News & Announcements', 'News, announcements and stories from St. Joseph\'s Senior Secondary School Naggalama, covering academics, sports, school events and student achievements.', 'news.html', '', body))
     print('news.html written with', len(posts), 'articles')
 
 if __name__ == '__main__':

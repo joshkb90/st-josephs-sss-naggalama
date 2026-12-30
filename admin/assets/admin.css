@@ -8,11 +8,15 @@
 *{box-sizing:border-box}
 body{margin:0;font-family:var(--font-body);color:var(--ink);background:var(--cream);font-size:15.5px;line-height:1.6}
 a{color:var(--deep)}
+.skip-link{position:fixed;top:12px;left:12px;z-index:200;transform:translateY(-200%);background:var(--deep);color:#fff;padding:12px 16px;border-radius:12px;font-weight:750;font-size:.875rem;text-decoration:none;box-shadow:0 14px 36px rgba(24,54,83,.18)}
+.skip-link:focus{transform:none}
+:focus-visible{outline:3px solid var(--deep);outline-offset:2px}
+.sidebar :focus-visible,.side-nav :focus-visible{outline-color:#F2D983}
 h1,h2,h3{font-family:var(--font-head);color:var(--deep);margin:0 0 .5em}
 .wrap{width:min(1100px,94%);margin:0 auto}
 .btn{display:inline-flex;align-items:center;gap:.5em;padding:.62em 1.4em;border-radius:999px;font-weight:750;font-size:.9rem;border:2px solid transparent;cursor:pointer;text-decoration:none;font-family:inherit;background:#fff;color:var(--deep)}
 .btn-primary{background:var(--deep);color:#fff}.btn-primary:hover{background:var(--navy)}
-.btn-gold{background:var(--gold-bg);color:#fff}.btn-gold:hover{background:#a8862a}
+.btn-gold{background:var(--gold-bg);color:var(--deep2)}.btn-gold:hover{background:#C7A43A}
 .btn-outline{border-color:var(--deep);color:var(--deep);background:transparent}
 .btn-outline:hover{background:var(--deep);color:#fff}
 .btn-danger{background:#fff;border-color:#E3B7B3;color:var(--danger)}
@@ -35,7 +39,7 @@ h1,h2,h3{font-family:var(--font-head);color:var(--deep);margin:0 0 .5em}
 .side-nav a svg{width:18px;height:18px;flex:none}
 .side-nav a:hover{background:rgba(255,255,255,.09);color:#fff}
 .side-nav a:focus-visible{outline:2px solid #F2D983;outline-offset:2px}
-.side-nav a.active{background:var(--gold-bg);color:#fff;box-shadow:0 6px 16px rgba(0,0,0,.18)}
+.side-nav a.active{background:var(--gold-bg);color:var(--deep2);box-shadow:0 6px 16px rgba(0,0,0,.18)}
 .side-nav .side-badge{margin-left:auto;min-width:1.5em;text-align:center;background:#F2D983;color:var(--deep2);border-radius:999px;padding:.05em .45em;font-size:.72rem;font-weight:850}
 .side-foot{flex:none;padding:.95em 1.15em 1.1em;border-top:1px solid rgba(255,255,255,.12);font-size:.8rem;display:flex;flex-direction:column;gap:.7em}
 .side-user{display:flex;align-items:center;gap:.6em;min-width:0}

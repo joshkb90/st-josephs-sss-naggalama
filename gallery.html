@@ -4,14 +4,18 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Photo Gallery — St. Joseph's SS Naggalama</title>
-<meta name="description" content="Photographs from St. Joseph's Senior Secondary School Naggalama — St. Joseph's Day celebrations, dormitory commissioning, sports, debate, robotics and campus life.">
+<meta name="description" content="Photographs from St. Joseph's Senior Secondary School Naggalama — St. Joseph's Day, dormitory commissioning, sports, debate, robotics and campus life.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
-<link rel="icon" href="assets/img/web/Logo-1.jpg">
+<link rel="icon" href="assets/img/favicon/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/img/favicon/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="assets/img/favicon/favicon-16x16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/img/favicon/apple-touch-icon.png">
 <link rel="stylesheet" href="assets/css/styles.css">
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to main content</a>
 <div class="topbar"><div class="wrap">
   <span class="tb-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg><a href="tel:+256414376935">+256 414 376935</a></span>
   <span class="tb-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg><a href="mailto:naggalamast@gmail.com">naggalamast@gmail.com</a></span>
@@ -42,7 +46,7 @@
 </div></div>
 </header>
 
-<main>
+<main id="main-content">
 <section class="page-hero"><div class="wrap">
   <nav class="breadcrumb" aria-label="Breadcrumb"><a href="index.html">Home</a><span class="sep">/</span><span>Photo Gallery</span></nav>
   <p class="eyebrow">Captivating Moments</p>
@@ -51,8 +55,9 @@
 </div></section>
 
 <section class="section tight"><div class="wrap">
+  <p class="eyebrow reveal">Browse by Album</p>
   <h2 class="reveal">Featured Photos</h2>
-  <div class="filterbar reveal" id="galFilter" role="group" aria-label="Filter photos by album"><button class="fbtn active" data-album="all">All Photos</button><button class="fbtn" data-album="st-josephs-day">St. Joseph's Day</button><button class="fbtn" data-album="dormitories">Dormitories &amp; Campus</button><button class="fbtn" data-album="sports">Sports &amp; Games</button><button class="fbtn" data-album="debate-innovation">Debate &amp; Innovation</button><button class="fbtn" data-album="faith">Faith &amp; Celebrations</button><button class="fbtn" data-album="campus">Campus &amp; Learning</button></div>
+  <div class="filterbar reveal" id="galFilter" role="group" aria-label="Filter photos by album"><button type="button" class="fbtn active" data-album="all" aria-pressed="true">All Photos</button><button type="button" class="fbtn" data-album="st-josephs-day" aria-pressed="false">St. Joseph's Day</button><button type="button" class="fbtn" data-album="dormitories" aria-pressed="false">Dormitories &amp; Campus</button><button type="button" class="fbtn" data-album="sports" aria-pressed="false">Sports &amp; Games</button><button type="button" class="fbtn" data-album="debate-innovation" aria-pressed="false">Debate &amp; Innovation</button><button type="button" class="fbtn" data-album="faith" aria-pressed="false">Faith &amp; Celebrations</button><button type="button" class="fbtn" data-album="campus" aria-pressed="false">Campus &amp; Learning</button></div>
   <div class="gal-grid gal-grid-2" style="margin-top:1.6em">
     <figure class="gal-item wide reveal" style="margin:0" data-album="st-josephs-day"><img src="assets/img/thumb/DSC_0004-scaled.jpg" data-full="assets/img/web/DSC_0004-scaled.jpg" alt="Headteacher welcomes the Bishop on St. Joseph's day" loading="lazy"><figcaption>Headteacher welcomes the Bishop on St. Joseph&rsquo;s day</figcaption></figure>
     <figure class="gal-item reveal" style="margin:0" data-album="st-josephs-day"><img src="assets/img/thumb/DSC_0009-scaled.jpg" data-full="assets/img/web/DSC_0009-scaled.jpg" alt="Welcome our dear Bishop" loading="lazy"><figcaption>Welcome our dear Bishop</figcaption></figure>
@@ -66,6 +71,7 @@
 </div></section>
 
 <section class="section cream tight"><div class="wrap">
+  <p class="eyebrow reveal">Campus Life</p>
   <h2 class="reveal">Captivating Moments</h2>
   <div class="gal-grid" style="margin-top:1.6em">
     <figure class="gal-item wide reveal" style="margin:0" data-album="campus"><img src="assets/img/thumb/Arial-View.jpg" data-full="assets/img/web/Arial-View.jpg" alt="Aerial view of the Naggalama campus" loading="lazy"><figcaption>Aerial view of the campus</figcaption></figure>
@@ -85,13 +91,13 @@
 </div></section>
 </main>
 
-<div class="lightbox" id="lightbox" role="dialog" aria-label="Photo viewer">
-  <span class="lb-count" id="lbCount"></span>
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Photo viewer">
+  <span class="lb-count" id="lbCount" aria-live="polite"></span>
   <button class="lb-btn lb-close" id="lbClose" aria-label="Close viewer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
   <button class="lb-btn lb-prev" id="lbPrev" aria-label="Previous photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
   <img id="lbImg" src="" alt="">
   <button class="lb-btn lb-next" id="lbNext" aria-label="Next photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button>
-  <p class="cap" id="lbCap"></p>
+  <p class="cap" id="lbCap" aria-live="polite"></p>
 </div>
 
 <footer class="site-footer">

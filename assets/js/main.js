@@ -18,16 +18,33 @@
     });
   }
 
+  /* ---------- current page marker for assistive technology ---------- */
+  document.querySelectorAll(".nav-list a.active, .mobile-panel a.active").forEach(function (a) {
+    a.setAttribute("aria-current", "page");
+  });
+
   /* ---------- mobile navigation ---------- */
   var toggle = document.getElementById("navToggle");
   var panel = document.getElementById("mobilePanel");
   if (toggle && panel) {
-    toggle.addEventListener("click", function () {
-      var open = panel.classList.toggle("open");
+    function setNav(open) {
+      panel.classList.toggle("open", open);
       toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      toggle.setAttribute("aria-label", open ? "Close navigation menu" : "Open navigation menu");
+    }
+    toggle.addEventListener("click", function () {
+      setNav(!panel.classList.contains("open"));
     });
     panel.addEventListener("click", function (e) {
-      if (e.target.closest("a")) panel.classList.remove("open");
+      if (e.target.closest("a")) setNav(false);
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && panel.classList.contains("open")) { setNav(false); toggle.focus(); }
+    });
+    document.addEventListener("click", function (e) {
+      if (!panel.classList.contains("open")) return;
+      if (panel.contains(e.target) || toggle.contains(e.target)) return;
+      setNav(false);
     });
   }
 
@@ -87,7 +104,11 @@
     }
     var buttons = Array.prototype.slice.call(filterbar.querySelectorAll("button[data-filter]"));
     if (activeNewsFilter !== "all" && !buttons.some(function (b) { return b.getAttribute("data-filter") === activeNewsFilter; })) activeNewsFilter = "all";
-    buttons.forEach(function (b) { b.classList.toggle("active", b.getAttribute("data-filter") === activeNewsFilter); });
+    buttons.forEach(function (b) {
+      var on = b.getAttribute("data-filter") === activeNewsFilter;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
     apply();
   }
   initNewsFilter();
@@ -98,11 +119,17 @@
   function initGalleryFilters() {
     var filter = document.getElementById("galFilter");
     if (!filter) return;
+    filter.querySelectorAll("button[data-album]").forEach(function (x) {
+      x.setAttribute("aria-pressed", x.classList.contains("active") ? "true" : "false");
+    });
     if (!galleryFilterBound) {
       filter.addEventListener("click", function (e) {
         var b = e.target.closest("button[data-album]");
         if (!b) return;
-        filter.querySelectorAll("button[data-album]").forEach(function (x) { x.classList.toggle("active", x === b); });
+        filter.querySelectorAll("button[data-album]").forEach(function (x) {
+          x.classList.toggle("active", x === b);
+          x.setAttribute("aria-pressed", x === b ? "true" : "false");
+        });
         var want = b.getAttribute("data-album");
         document.querySelectorAll(".gal-item[data-album]").forEach(function (item) {
           item.style.display = (want === "all" || item.getAttribute("data-album") === want) ? "" : "none";
@@ -124,6 +151,11 @@
     var lbCount = document.getElementById("lbCount");
     var idx = 0;
     var lbList = galItems;
+    var lastFocus = null;
+    var lbClose = document.getElementById("lbClose");
+    var lbPrev = document.getElementById("lbPrev");
+    var lbNext = document.getElementById("lbNext");
+    lb.setAttribute("aria-modal", "true");
     function visibleItems() {
       return galItems.filter(function (i) { return i.style.display !== "none"; });
     }
@@ -140,10 +172,14 @@
       lbCount.textContent = (idx + 1) + " / " + lbList.length;
       lb.classList.add("open");
       document.body.style.overflow = "hidden";
+      if (!lastFocus) lastFocus = document.activeElement;
+      if (lbClose) lbClose.focus();
     }
     function closeLb() {
       lb.classList.remove("open");
       document.body.style.overflow = "";
+      if (lastFocus && typeof lastFocus.focus === "function") lastFocus.focus();
+      lastFocus = null;
     }
     function step(d) {
       openLb(idx + d);
@@ -153,22 +189,41 @@
       galItems.forEach(function (item) {
         if (item.dataset.lbBound) return;
         item.dataset.lbBound = "1";
+        var img = item.querySelector("img");
+        var cap = item.querySelector("figcaption");
+        var label = (cap && cap.textContent.trim()) || (img && img.alt) || "Photo";
+        item.setAttribute("tabindex", "0");
+        item.setAttribute("role", "button");
+        item.setAttribute("aria-label", "Open photo: " + label);
         item.addEventListener("click", function () {
           openLb(visibleItems().indexOf(item));
+        });
+        item.addEventListener("keydown", function (e) {
+          if (e.target !== item) return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            openLb(visibleItems().indexOf(item));
+          }
         });
       });
     }
     bindGalleryItems();
     window.addEventListener("gallery-rendered", bindGalleryItems);
-    document.getElementById("lbClose").addEventListener("click", closeLb);
-    document.getElementById("lbPrev").addEventListener("click", function () { step(-1); });
-    document.getElementById("lbNext").addEventListener("click", function () { step(1); });
+    lbClose.addEventListener("click", closeLb);
+    lbPrev.addEventListener("click", function () { step(-1); });
+    lbNext.addEventListener("click", function () { step(1); });
     lb.addEventListener("click", function (e) { if (e.target === lb) closeLb(); });
     document.addEventListener("keydown", function (e) {
       if (!lb.classList.contains("open")) return;
-      if (e.key === "Escape") closeLb();
+      if (e.key === "Escape") { closeLb(); return; }
       if (e.key === "ArrowLeft") step(-1);
       if (e.key === "ArrowRight") step(1);
+      if (e.key === "Tab") {
+        var focusables = [lbClose, lbPrev, lbNext];
+        var i = focusables.indexOf(document.activeElement);
+        if (e.shiftKey && i <= 0) { e.preventDefault(); lbNext.focus(); }
+        else if (!e.shiftKey && i === focusables.length - 1) { e.preventDefault(); lbClose.focus(); }
+      }
     });
   }
 

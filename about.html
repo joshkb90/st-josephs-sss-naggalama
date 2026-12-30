@@ -8,10 +8,14 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
-<link rel="icon" href="assets/img/web/Logo-1.jpg">
+<link rel="icon" href="assets/img/favicon/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/img/favicon/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="assets/img/favicon/favicon-16x16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/img/favicon/apple-touch-icon.png">
 <link rel="stylesheet" href="assets/css/styles.css">
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to main content</a>
 <div class="topbar"><div class="wrap">
   <span class="tb-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg><a href="tel:+256414376935">+256 414 376935</a></span>
   <span class="tb-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg><a href="mailto:naggalamast@gmail.com">naggalamast@gmail.com</a></span>
@@ -42,7 +46,7 @@
 </div></div>
 </header>
 
-<main>
+<main id="main-content">
 <section class="page-hero"><div class="wrap">
   <nav class="breadcrumb" aria-label="Breadcrumb"><a href="index.html">Home</a><span class="sep">/</span><span>About Us</span></nav>
   <p class="eyebrow">Our Story Since 1967</p>
@@ -50,11 +54,13 @@
   <p class="lede">A Catholic founded non-profit making private co-educational day and boarding school owned by the Registered Trustees of Lugazi Diocese.</p>
 </div></section>
 
-<section class="section tight"><div class="wrap split">
+<section class="section tight"><div class="wrap split sticky-media">
   <div class="reveal">
+    <p class="eyebrow">Our History</p>
     <h2>Started in 1967 by Naggalama Parish</h2>
     <p>St.&nbsp;Joseph&rsquo;s Senior Secondary School Naggalama is a Catholic founded non-profit making private co-educational day and boarding school owned by the Registered Trustees of Lugazi Diocese. It was started in 1967 by Naggalama Parish with quite limited goals of offering affordable secondary education to children from within the parish who could not make it to the then popular destinations of primary school leavers.</p>
     <p>The situation has changed. The school&rsquo;s spectacular academic performance is widely known throughout the country. It is ranked among the top ten secondary schools at both Uganda Certificate of Education (UCE) and Uganda Advanced Certificate of Education (UACE) and thus attracts students with excellent Primary Leaving Examinations (PLE) and UCE results from all corners of the country. This has created demand especially on the infrastructure necessary for teaching and learning and boarding facilities.</p>
+    <h3 style="margin-top:1.8em">Governance and funding</h3>
     <p>The school has a Board of Governors which plans, monitors and evaluates all the school&rsquo;s operations. Annually, the Board reviews its capital development priorities to match available funds and emerging needs. These have to be captured in the annual budget estimates.</p>
     <p>The school does not receive any funding from the state. The principal source of funds for both recurrent and capital expenditure is parents. Small donations in cash and in kind account for less than 0.1% of revenue. Where cash flow requirements dictate, borrowing is authorised by the Board. Even in these cases, it is ultimately the parents who service the loans through various levies.</p>
     <p>The school has registered notable successes in obtaining maximum value for money in capital expenditure management having spent shs. 3,672,913,823 (US $1,412,659 at $1=2,600 UGX) in the last five academic years on priority projects including classroom and boarding facilities, water, electricity, health, sanitation and security. Funds availed for the development of innovative instructional programmes especially in Science and Mathematics are severely limited by day to day operational exigencies.</p>
@@ -66,7 +72,13 @@
 </div></section>
 
 <section class="section tight" style="padding-top:0"><div class="wrap">
-  <div class="vision-mission reveal" style="margin-top:0">
+  <div class="fact-strip reveal" style="margin-top:0">
+    <div class="fact"><div class="k">Founded 1967</div><div class="v">Started by Naggalama Parish</div></div>
+    <div class="fact"><div class="k">Lugazi Diocese</div><div class="v">Owned by the Registered Trustees</div></div>
+    <div class="fact"><div class="k">Catholic founded</div><div class="v">Non-profit making private school</div></div>
+    <div class="fact"><div class="k">Day &amp; boarding</div><div class="v">Co-educational secondary school</div></div>
+  </div>
+  <div class="vision-mission reveal" style="margin-top:var(--space-10)">
     <div class="vm-card">
       <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg> Our Vision</h3>
       <p><strong>A school where young people maximise their potential in light of Christ&rsquo;s teaching to confidently face future challenges.</strong></p>
@@ -135,7 +147,7 @@
       <p class="eyebrow">Digital Learning</p>
       <h2>The Computer Lab</h2>
       <p>The computer lab at St.&nbsp;Joseph&rsquo;s Senior Secondary School Naggalama is a modern facility designed to equip students with essential digital skills and technological literacy. It is furnished with up-to-date computers, reliable internet access, and a variety of software applications to support learning across different subjects. The lab provides a hands-on environment for students to practice programming, research, and develop ICT skills that are crucial in today&rsquo;s digital world. Under the guidance of skilled instructors, students engage in practical lessons, coding exercises, and online learning activities that enhance their academic performance and career readiness.</p>
-      <p style="margin-top:1.2em"><a class="btn btn-primary" href="contact.html#enquiry">How can I get help with admissions?</a></p>
+      <p style="margin-top:1.2em"><a class="btn btn-primary" href="contact.html#enquiry">Admissions Enquiries</a></p>
       <p class="muted" style="margin-top:.8em;font-size:.92rem">If you need assistance with the admissions process, please reach out to our school office &mdash; we would love to hear from you.</p>
     </div>
     <div class="split-media reveal">
@@ -168,7 +180,7 @@
 </div></section>
 
 <section class="section tight"><div class="wrap"><div class="cta-band reveal">
-  <img class="crest" src="assets/img/web/Logo-1.jpg" alt="" aria-hidden="true">
+  <img class="crest" src="assets/img/web/Logo-1.jpg" alt="" aria-hidden="true" width="250" height="250">
   <div><h2>Experience Naggalama for yourself</h2><p>Talk to our office about admissions, boarding and academic programmes &mdash; or follow school life in pictures.</p></div>
   <div class="cta-actions"><a class="btn btn-gold" href="contact.html#enquiry">Make an Enquiry</a><a class="btn btn-ghostlight" href="gallery.html">View Gallery</a></div>
 </div></div></section>

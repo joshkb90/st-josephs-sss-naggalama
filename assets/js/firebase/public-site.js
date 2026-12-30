@@ -6,6 +6,44 @@
      content on every page remains exactly as before. */
 (function () {
   "use strict";
+  var STATIC_ARTICLE_SLUGS = {
+    "269-2": 1,
+    "290-2": 1,
+    "academic-conference-held-at-st-josephs-sss-naggalama-on-25th-june-2025": 1,
+    "academic-excellence-at-naggalama": 1,
+    "annual-academic-conference-held-on-16th-july-2025": 1,
+    "headmistress-speech-on-st-josephs-day-and-59th-school-anniversary-celebrations-held-on-saturday-14th-march-2026": 1,
+    "hello-world": 1,
+    "implementation-of-new-curriculum-at-naggalama": 1,
+    "new-curriculum-takes-centre-stage": 1,
+    "new-curriculum-takes-centre-stage-2": 1,
+    "outstanding-performance-st-joseph-naggalama-ss-shines-in-2025-uce-results": 1,
+    "project-based-education": 1,
+    "robotics-at-st-josephs-sss-naggalama-hands-on-learning-that-shapes-tomorrows-innovators": 1,
+    "school-parenting-at-st-josephs-sss-naggalama": 1,
+    "shaping-future-leaders-at-st-josephs-ss-naggalama": 1,
+    "sports-and-co-curricula-activities-at-naggalama": 1,
+    "sports-day-success-at-st-josephs-sss-naggalama": 1,
+    "st-josephs-day-and-58th-school-anniversary-celebrations-held-on-saturday-15th-march-2025": 1,
+    "st-josephs-naggalama-concludes-a-spectacular-2026-sports-season": 1,
+    "st-josephs-sss-naggalama-dedicates-s-6-candidates-the-emperyeans-to-god-in-solemn-blessing-mass-ahead-of-uace-exams": 1,
+    "st-josephs-sss-naggalama-sends-36-students-who-excelled-to-university-on-government-sponsorship": 1,
+    "swearing-in-ceremony-of-student-leaders-at-st-josephs-naggalama-2026": 1,
+    "the-african-union-summit-mock-debate-2025": 1,
+    "the-battle-for-house-supremacy-is-on": 1,
+    "the-school-debate-team-shines-in-nairobi": 1,
+    "the-second-inter-university-symposium-and-exhibition-2025": 1,
+    "the-st-kizito-victory-party": 1,
+    "the-sun-sets-for-the-benedict-pauline-cabinet-and-rises-for-the-john-mary-noeline-cabinet": 1,
+    "uganda-martyrs-day-celebration-at": 1
+  };
+  function articleHref(slug) {
+    var s = slug == null ? "" : String(slug);
+    if (/^[a-z0-9][a-z0-9-]*$/.test(s) && Object.prototype.hasOwnProperty.call(STATIC_ARTICLE_SLUGS, s)) {
+      return "articles/" + encodeURIComponent(s) + ".html";
+    }
+    return "article.html?slug=" + encodeURIComponent(s);
+  }
   var cfg = window.NAG_BK_FIREBASE_CONFIG || {};
   var hasFirebase = !!(cfg.apiKey && cfg.authDomain && cfg.projectId && cfg.appId
     && String(cfg.apiKey).indexOf("YOUR_") !== 0);
@@ -155,6 +193,8 @@
     errorCount: 0,
     errors: [],
     sanitize: sanitize,
+    articleHref: articleHref,
+    staticArticleSlugs: STATIC_ARTICLE_SLUGS,
     esc: esc,
     fmtDate: fmtDate,
     submitEnquiry: submitEnquiry,
@@ -342,7 +382,7 @@
         var img = safeUrl(a.featured_image_url, true) ? a.featured_image_url : "assets/img/web/Logo-1.jpg";
         var date = fmtDate(a.published_at || a.created_at);
         var cat = a.category || "Uncategorized";
-        var href = "article.html?slug=" + encodeURIComponent(a.slug);
+        var href = articleHref(a.slug);
         return '<article class="post-card" data-cat="' + esc(cat) + '" data-search="' +
           esc((a.title + " " + (a.excerpt || "") + " " + cat).toLowerCase()) + '">' +
           '<a class="ph" href="' + href + '"><img src="' + esc(img) + '" alt="' + esc(a.title) + '" loading="lazy"></a>' +

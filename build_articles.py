@@ -3,7 +3,7 @@
 Run:  python build_articles.py   (from project root)
 All article text is preserved verbatim from the original site export.
 """
-import json, os, re, html, struct
+import json, os, re, html, struct, urllib.parse
 
 WS = os.path.dirname(os.path.abspath(__file__))
 
@@ -37,6 +37,13 @@ FEAT = {
  'new-curriculum-takes-centre-stage':219,
  'hello-world':56,
  'new-curriculum-takes-centre-stage-2':47,
+}
+
+# Remote basenames that become ambiguous after stripping numeric prefixes from
+# manifest filenames. Each pair was visually checked against the remote image.
+VERIFIED_BODY_IMAGE_IDS = {
+    ('the-african-union-summit-mock-debate-2025', 'image.jpeg'): '258',
+    ('the-school-debate-team-shines-in-nairobi', 'image.jpeg'): '345',
 }
 
 def web_name(base):
@@ -252,16 +259,49 @@ def inline_md(text, man):
     s = re.sub(r'(?<![\w@.]) ((?:[\w.+-]+@[\w-]+\.[\w.]+))', r' <a href="mailto:\1">\1</a>', s)
     return s
 
-def img_figure(url, alt, man, prefix):
-    base = url.split('/')[-1].split('?')[0]
-    # find local file by basename in manifest values
-    local = None
-    import urllib.parse
-    dec = urllib.parse.unquote(base)
-    for v in man.values():
-        if os.path.splitext(v)[0].lower() == os.path.splitext(dec)[0].lower():
-            local = v
-            break
+def local_image_file(local):
+    return os.path.join(WS, 'assets', 'img', 'web', web_name(local))
+
+def find_local_image(url, man, slug=None):
+    """Resolve a remote image to a verified local manifest file, or None.
+
+    Exact basename stems win. A unique local filename with its manifest ID as a
+    numeric prefix also matches (for example 61-In-another-view.jpg). If several
+    prefixed files share the same stripped stem, only an explicitly verified
+    slug/basename mapping may choose one; otherwise the caller keeps the remote
+    fallback instead of guessing.
+    """
+    base = urllib.parse.unquote(url.split('/')[-1].split('?')[0])
+    target = os.path.splitext(base)[0].lower()
+    if not target:
+        return None
+    exact = []
+    prefixed = []
+    for key, name in man.items():
+        if not os.path.isfile(local_image_file(name)):
+            continue
+        stem = os.path.splitext(os.path.basename(name))[0]
+        if stem.lower() == target:
+            exact.append((key, name))
+            continue
+        prefix = f'{key}-'
+        if stem.startswith(prefix) and stem[len(prefix):].lower() == target:
+            prefixed.append((key, name))
+    if len(exact) == 1:
+        return exact[0][1]
+    if exact:
+        return None
+    if len(prefixed) == 1:
+        return prefixed[0][1]
+    match_id = VERIFIED_BODY_IMAGE_IDS.get(((slug or '').lower(), base.lower()))
+    if match_id:
+        for key, name in prefixed:
+            if key == str(match_id):
+                return name
+    return None
+
+def img_figure(url, alt, man, prefix, slug=None):
+    local = find_local_image(url, man, slug)
     if local:
         src = f"{prefix}assets/img/web/{web_name(local)}"
     else:
@@ -269,12 +309,12 @@ def img_figure(url, alt, man, prefix):
     a = html.escape(alt or '', quote=True)
     dims = ''
     if local:
-        sz = img_size(os.path.join(WS, 'assets', 'img', 'web', web_name(local)))
+        sz = img_size(local_image_file(local))
         if sz:
             dims = f' width="{sz[0]}" height="{sz[1]}"'
     return f'<figure><img src="{src}" alt="{a}"{dims} loading="lazy"></figure>'
 
-def render_body(text, man, prefix):
+def render_body(text, man, prefix, slug=None):
     blocks = [b.strip() for b in text.split('\n\n') if b.strip()]
     out = []
     i = 0
@@ -285,7 +325,7 @@ def render_body(text, man, prefix):
         imgs = re.findall(r'\[\[IMG:([^|\]]*)\|([^\]]*)\]\]', b)
         if imgs and len(b.replace('[[IMG:', '').split(']]')[0]) < 4000 and b.count('[[IMG:') >= 1 and re.sub(r'\[\[IMG:[^\]]*\]\]', '', b).strip() == '':
             for u, alt in imgs:
-                out.append(img_figure(u.strip(), alt.strip(), man, prefix))
+                out.append(img_figure(u.strip(), alt.strip(), man, prefix, slug))
             i += 1
             continue
         if b.startswith('### '):
@@ -309,7 +349,7 @@ def render_body(text, man, prefix):
                     continue
                 m = re.match(r'\[\[IMG:([^|\]]*)\|([^\]]*)\]\]', part)
                 if m and len(part) < 1200:
-                    out.append(img_figure(m.group(1).strip(), m.group(2).strip(), man, prefix))
+                    out.append(img_figure(m.group(1).strip(), m.group(2).strip(), man, prefix, slug))
                 else:
                     cleaned = re.sub(r'\[\[IMG:[^\]]*\]\]', '', part).strip()
                     if cleaned:
@@ -322,14 +362,11 @@ def render_body(text, man, prefix):
 
 def feat_local(p, man):
     mid = FEAT.get(p['slug'])
-    if mid and str(mid) in man:
+    if mid and str(mid) in man and os.path.isfile(local_image_file(man[str(mid)])):
         return man[str(mid)]
     m = re.search(r'\[\[IMG:([^|\]]+)\|', p['text'])
     if m:
-        base = m.group(1).split('/')[-1].split('?')[0]
-        for v in man.values():
-            if os.path.splitext(v)[0].lower() == os.path.splitext(base)[0].lower():
-                return v
+        return find_local_image(m.group(1), man, p.get('slug'))
     return None
 
 def main():
@@ -347,7 +384,7 @@ def main():
             _hs = img_size(os.path.join(WS, 'assets', 'img', 'web', web_name(local)))
             _ha = f' width="{_hs[0]}" height="{_hs[1]}"' if _hs else ''
             hero = f'<img class="article-hero-img" src="../assets/img/web/{web_name(local)}" alt="{html.escape(title, quote=True)}"{_ha}>'
-        body_html = render_body(p['text'], man, '../')
+        body_html = render_body(p['text'], man, '../', p['slug'])
         cats_str = ', '.join(c['name'] for c in p['cats'])
         body = f"""
 <main id="main-content">

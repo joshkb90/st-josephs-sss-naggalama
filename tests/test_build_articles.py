@@ -92,5 +92,26 @@ class ArticleImageMatchingTests(unittest.TestCase):
         self.assertEqual(ba.feat_local(POSTS["new-curriculum-takes-centre-stage"], MANIFEST), "s4-2024-scaled.jpg")
 
 
+class SitemapAndSeoGenerationTests(unittest.TestCase):
+    def test_sitemap_lists_public_pages_and_every_article(self):
+        xml = ba.sitemap_xml(POSTS_DATA["posts"])
+        self.assertIn("https://joshkb90.github.io/st-josephs-sss-naggalama/", xml)
+        for slug in POSTS:
+            self.assertIn(f"https://joshkb90.github.io/st-josephs-sss-naggalama/articles/{slug}.html", xml)
+        self.assertNotIn("admin/", xml)
+        self.assertNotIn("article.html", xml)
+
+    def test_article_structured_data_is_complete(self):
+        p = POSTS[ACADEMIC]
+        title = ba.clean_title(p)
+        desc = ba.excerpt(p, 160)
+        url = ba.abs_url(f"articles/{p['slug']}.html")
+        data = ba.article_jsonld(title, desc, url, ba.DEFAULT_OG_IMAGE, p["date"][:10])
+        self.assertEqual(data["@type"], "NewsArticle")
+        self.assertEqual(data["headline"], title)
+        self.assertEqual(data["mainEntityOfPage"]["@id"], url)
+        self.assertRegex(data["datePublished"], r"^\d{4}-\d{2}-\d{2}$")
+
+
 if __name__ == "__main__":
     unittest.main()

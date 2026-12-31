@@ -1,13 +1,15 @@
 # Testing and Deployment — St. Joseph's SSS Naggalama
 
-Updated: 2026-12-19
+Updated: 2026-12-31
 
 ## Test results in this build (local only)
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Node test suite | `npm.cmd test` | 118 tests: 83 pass, 0 fail, 35 skipped (Emulator-only) |
-| Firestore Emulator rules | `npm.cmd run test:emulator` | 35 tests: 35 pass, 0 fail, 0 skipped (JDK 25; demo project) |
+| Node test suite | `npm.cmd test` | 197 tests: 157 pass, 0 fail, 40 skipped (Emulator-only) |
+| Article generator tests (Python) | `python -m unittest discover -s tests -p "test_build_articles.py"` | 9 tests: 9 pass, 0 fail |
+| Python compile | `python -m py_compile build_articles.py` | Passed |
+| Firestore Emulator rules | `npm.cmd run test:emulator` | Not re-run in the 2026-12-31 phase (rules unchanged); last local run passed |
 | JavaScript syntax | `node --check` on Worker, Firebase service, portal JS and changed MJS tests | Passed |
 | Whitespace check | `git diff --check` | Passed; Git emitted only LF-to-CRLF notices |
 
@@ -20,6 +22,17 @@ preconditions, ambiguous deletion recovery, and role-aware dashboard service
 gating. The current local rules were exercised in the Emulator. These tests do
 not validate production deployment, external credentials or signed-in live
 workflows.
+
+## Public site checks (`tests/seo-handover.test.mjs`)
+
+The 2026-12-31 phase added automated checks for `robots.txt`, `sitemap.xml`
+completeness and XML validity, canonical URLs, Open Graph and Twitter tags,
+`School` and `NewsArticle` JSON-LD, `noindex` on `article.html` and the staff
+portal, internal links and assets, and image `width`/`height` attributes.
+The local browser panel did not attach during the 2026-12-31 check, so no
+browser smoke test was completed. A local HTTP smoke check served `index.html`,
+`news.html`, an article page, `gallery.html`, `contact.html`, `admin/login.html`,
+`robots.txt` and `sitemap.xml` with HTTP 200.
 
 ## Not tested (no live access used)
 

@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /tests/
+Disallow: /scripts/
+Disallow: /cloudflare/
+Disallow: /supabase/
+
+Sitemap: https://joshkb90.github.io/st-josephs-sss-naggalama/sitemap.xml

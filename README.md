@@ -16,7 +16,7 @@ An existing static website for St. Joseph's Senior Secondary School Naggalama, r
 | News | `news.html` |
 | Contact Us | `contact.html` |
 
-The public site continues to work from the local content when Supabase is not configured. When connected, public News, Gallery, announcements, contact information and the enquiry form use the backend. The private staff portal is under `admin/`.
+The public site works from the static content and connects to Firebase and the Cloudflare Worker for dynamic News, Gallery, announcements, contact information and the enquiry form. The legacy Supabase client remains only as a rollback path. The private staff portal is under `admin/`.
 
 ## Run locally
 
@@ -24,7 +24,11 @@ Serve the project folder over HTTP (for example, `python -m http.server 8000`) a
 
 ## Backend setup
 
-See [BACKEND_SETUP.md](BACKEND_SETUP.md) for the Supabase schema, buckets, staff authentication, Edge Functions, first administrator, data seed, and connection checks. The public configuration file contains only the publishable/anon key. Keep server keys in Supabase function secrets.
+See [FIREBASE_SETUP.md](FIREBASE_SETUP.md) for Firebase configuration, [FIRESTORE_SCHEMA.md](FIRESTORE_SCHEMA.md) for the data model, and [docs/HANDOVER_READINESS.md](docs/HANDOVER_READINESS.md) for the current handover state and school-owner decisions. The browser configuration file contains only public identifiers. Keep service-account keys and API secrets in Cloudflare Worker secrets, never in the repository.
+
+## SEO and static files
+
+`robots.txt` and `sitemap.xml` support search indexing. `build_articles.py` regenerates `articles/`, `news.html` and `sitemap.xml` together; run `python build_articles.py` after editing `content/posts.json`.
 
 ## Existing content and assets
 
@@ -32,4 +36,4 @@ See [BACKEND_SETUP.md](BACKEND_SETUP.md) for the Supabase schema, buckets, staff
 - `articles/` contains the existing full article pages.
 - `assets/img/` holds the school's localized photographs; `web/` and `thumb/` contain optimized copies used by the pages.
 - `INVENTORY.md` records the source review and identifies information that was not verified.
-- `supabase/seed.sql` imports the 29 verified public articles and creates the album list. Regenerate it with `node supabase/seed_from_posts.mjs` after editing the source content.
+- `supabase/seed.sql` imports the 29 verified public articles and creates the album list. Regenerate it with `node supabase/seed_from_posts.mjs` after editing the source content. It is kept for migration history; the live backend is Firebase.

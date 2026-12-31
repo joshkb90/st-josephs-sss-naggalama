@@ -1,6 +1,6 @@
 # Remaining Tasks — Manual and External Work
 
-Updated: 2026-12-19. Local implementation has been hardened further, but
+Updated: 2026-12-31. Local implementation has been hardened further, but
 production integration still requires school-owned accounts, credentials and
 deployment approval. This checklist must not be interpreted as proof that live
 services are configured.
@@ -73,6 +73,13 @@ services are configured.
   local result does not verify deployed production rules.
 - Browser checks: public pages on desktop/mobile, dynamic news/gallery/article,
   contact form, portal pages, keyboard/focus, console errors.
+
+## Account ownership and handover
+
+See `docs/HANDOVER_READINESS.md` for the school-owner decisions: transferring
+GitHub, Firebase, Cloudflare, Cloudinary and domain accounts to the school,
+choosing the final domain, confirming social accounts and article authorship,
+and submitting the sitemap to search engines after the final domain is agreed.
 
 ## After live verification
 

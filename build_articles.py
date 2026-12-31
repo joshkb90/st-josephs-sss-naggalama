@@ -6,6 +6,79 @@ All article text is preserved verbatim from the original site export.
 import json, os, re, html, struct, urllib.parse
 
 WS = os.path.dirname(os.path.abspath(__file__))
+SITE_URL = 'https://joshkb90.github.io/st-josephs-sss-naggalama/'
+DEFAULT_OG_IMAGE = SITE_URL + 'assets/img/web/Arial-View.jpg'
+
+
+def abs_url(path):
+    return urllib.parse.urljoin(SITE_URL, path)
+
+
+def seo_head(title, desc, canonical_path, og_image=None, og_type='website', jsonld=None):
+    full_title = f"{title} — St. Joseph's SS Naggalama"
+    url = abs_url(canonical_path)
+    image = og_image or DEFAULT_OG_IMAGE
+    t = html.escape(full_title, quote=True)
+    d = html.escape(desc, quote=True)
+    u = html.escape(url, quote=True)
+    i = html.escape(image, quote=True)
+    parts = [
+        f'<link rel="canonical" href="{u}">',
+        '<meta property="og:site_name" content="St. Joseph\'s SSS Naggalama">',
+        f'<meta property="og:type" content="{og_type}">',
+        f'<meta property="og:title" content="{t}">',
+        f'<meta property="og:description" content="{d}">',
+        f'<meta property="og:url" content="{u}">',
+        f'<meta property="og:image" content="{i}">',
+        '<meta name="twitter:card" content="summary_large_image">',
+        f'<meta name="twitter:title" content="{t}">',
+        f'<meta name="twitter:description" content="{d}">',
+        f'<meta name="twitter:image" content="{i}">',
+    ]
+    if jsonld:
+        data = json.dumps(jsonld, ensure_ascii=False).replace('</', '<\\/')
+        parts.append(f'<script type="application/ld+json">{data}</script>')
+    return '\n'.join(parts)
+
+
+def article_jsonld(title, desc, url, image, date_iso):
+    return {
+        '@context': 'https://schema.org',
+        '@type': 'NewsArticle',
+        'headline': title,
+        'description': desc,
+        'image': [image],
+        'datePublished': date_iso,
+        'dateModified': date_iso,
+        'author': {'@type': 'Person', 'name': 'Andrew Kutesakwe'},
+        'publisher': {
+            '@type': 'Organization',
+            'name': "St. Joseph's SSS Naggalama",
+            'logo': {'@type': 'ImageObject', 'url': SITE_URL + 'assets/img/web/Logo-1.jpg'},
+        },
+        'mainEntityOfPage': {'@type': 'WebPage', '@id': url},
+    }
+
+
+def sitemap_xml(posts):
+    entries = []
+    for path in ['', 'about.html', 'academics.html', 'clubs.html', 'projects.html',
+                 'uneb-results.html', 'gallery.html', 'contact.html']:
+        entries.append((abs_url(path), None))
+    latest = max((p['date'][:10] for p in posts), default=None)
+    entries.append((abs_url('news.html'), latest))
+    for p in posts:
+        entries.append((abs_url(f"articles/{p['slug']}.html"), p['date'][:10]))
+    out = ['<?xml version="1.0" encoding="UTF-8"?>',
+           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    for loc, lastmod in entries:
+        out.append('  <url>')
+        out.append(f'    <loc>{html.escape(loc)}</loc>')
+        if lastmod:
+            out.append(f'    <lastmod>{html.escape(lastmod)}</lastmod>')
+        out.append('  </url>')
+    out.append('</urlset>')
+    return '\n'.join(out) + '\n'
 
 FEAT = {
  'st-josephs-sss-naggalama-dedicates-s-6-candidates-the-emperyeans-to-god-in-solemn-blessing-mass-ahead-of-uace-exams':379,
@@ -219,7 +292,8 @@ def footer(prefix):
 </footer>
 <button class="to-top" id="toTop" aria-label="Back to top">{ICONS['up']}</button>"""
 
-def page_shell(title, desc, active, prefix, body):
+def page_shell(title, desc, active, prefix, body, canonical_path='', og_image=None, og_type='website', jsonld=None):
+    seo = seo_head(title, desc, canonical_path, og_image, og_type, jsonld)
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -227,6 +301,7 @@ def page_shell(title, desc, active, prefix, body):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{html.escape(title)} — St. Joseph's SS Naggalama</title>
 <meta name="description" content="{html.escape(desc, quote=True)}">
+{seo}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
@@ -414,8 +489,13 @@ def main():
 </div></section>
 </main>"""
         desc = excerpt(p, 160)
+        canonical = f"articles/{p['slug']}.html"
+        og_image = abs_url(f"assets/img/web/{web_name(local)}") if local else DEFAULT_OG_IMAGE
+        jsonld = article_jsonld(title, desc, abs_url(canonical), og_image, p['date'][:10])
         with open(os.path.join(WS, 'articles', p['slug'] + '.html'), 'w', encoding='utf-8') as f:
-            f.write(page_shell(title, desc, 'news.html', '../', body))
+            f.write(page_shell(title, desc, 'news.html', '../', body,
+                               canonical_path=canonical, og_image=og_image,
+                               og_type='article', jsonld=jsonld))
         print('article:', p['slug'])
 
     # --- news index ---
@@ -434,10 +514,13 @@ def main():
         local = feat_local(p, man)
         img = f'assets/img/thumb/{web_name(local)}' if local else 'assets/img/web/Logo-1.jpg'
         imgfull = f'assets/img/web/{web_name(local)}' if local else 'assets/img/web/Logo-1.jpg'
+        thumb_file = os.path.join(WS, 'assets', 'img', 'thumb', web_name(local)) if local else os.path.join(WS, 'assets', 'img', 'web', 'Logo-1.jpg')
+        thumb_sz = img_size(thumb_file)
+        img_dims = f' width="{thumb_sz[0]}" height="{thumb_sz[1]}"' if thumb_sz else ''
         cats_csv = ','.join(c['name'] for c in p['cats'])
         search_key = html.escape((title + ' ' + cats_csv + ' ' + excerpt(p, 400)).lower(), quote=True)
         cards.append(f"""<article class="post-card" data-cat="{html.escape(cats_csv, quote=True)}" data-search="{search_key}">
-  <a class="ph" href="articles/{p['slug']}.html"><img src="{img}" data-full="{imgfull}" alt="{html.escape(title, quote=True)}" loading="lazy"></a>
+  <a class="ph" href="articles/{p['slug']}.html"><img src="{img}" data-full="{imgfull}" alt="{html.escape(title, quote=True)}"{img_dims} loading="lazy"></a>
   <div class="pb"><span class="chip">{html.escape(cat)}</span>
     <h3><a href="articles/{p['slug']}.html">{html.escape(title)}</a></h3>
     <p class="ex">{html.escape(excerpt(p))}</p>
@@ -469,8 +552,11 @@ def main():
 </div></section>
 </main>"""
     with open(os.path.join(WS, 'news.html'), 'w', encoding='utf-8') as f:
-        f.write(page_shell('News & Announcements', 'News, announcements and stories from St. Joseph\'s Senior Secondary School Naggalama, covering academics, sports, school events and student achievements.', 'news.html', '', body))
+        f.write(page_shell('News & Announcements', 'News, announcements and stories from St. Joseph\'s Senior Secondary School Naggalama, covering academics, sports, school events and student achievements.', 'news.html', '', body, canonical_path='news.html'))
+    with open(os.path.join(WS, 'sitemap.xml'), 'w', encoding='utf-8') as f:
+        f.write(sitemap_xml(posts))
     print('news.html written with', len(posts), 'articles')
+    print('sitemap.xml written with', len(posts) + 9, 'urls')
 
 if __name__ == '__main__':
     main()

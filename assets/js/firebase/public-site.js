@@ -53,6 +53,28 @@
   var CDN = "https://www.gstatic.com/firebasejs/" + SDK_VERSION;
   var servicesPromise = null;
 
+  // Page-to-feature map: only pages with live backend content load Firebase.
+  // Static pages keep the staff link, article helpers and Worker enquiry stub.
+  function publicPageName() {
+    var path = "";
+    try { path = String((window.location && window.location.pathname) || ""); } catch (e) {}
+    if (!path || path.charAt(path.length - 1) === "/") return "index.html";
+    var file = path.split("/").pop().toLowerCase();
+    if (!file || file.indexOf(".") === -1) return "index.html";
+    return file;
+  }
+  var PAGE_FEATURES = {
+    "index.html": { firebase: true, settings: ["contact", "socials", "footer", "homepage"], homepage: true, announcements: true, news: false, gallery: true },
+    "news.html": { firebase: true, settings: ["contact", "socials", "footer"], homepage: false, announcements: true, news: true, gallery: false },
+    "gallery.html": { firebase: true, settings: ["contact", "socials", "footer"], homepage: false, announcements: true, news: false, gallery: true },
+    "article.html": { firebase: true, settings: ["contact", "socials", "footer"], homepage: false, announcements: true, news: false, gallery: false }
+  };
+  var pageName = publicPageName();
+  var features = PAGE_FEATURES[pageName] || { firebase: false, settings: [], homepage: false, announcements: false, news: false, gallery: false };
+  function loadSdk(name) {
+    return Promise.resolve().then(function () { return import(CDN + "/" + name); });
+  }
+
   function addStaffPortalLink() {
     var topbar = document.querySelector(".topbar .wrap");
     if (!topbar || topbar.querySelector(".tb-staff-portal")) return;
@@ -185,7 +207,9 @@
     configured: hasFirebase,
     ready: false,
     sdkReady: false,
-    firebaseStatus: hasFirebase ? "initializing" : "unconfigured",
+    firebaseStatus: hasFirebase ? (features.firebase ? "initializing" : "static") : "unconfigured",
+    pageName: pageName,
+    features: features,
     workerConfigured: !!workerUrl,
     workerStatus: workerUrl ? "configured" : "unconfigured",
     lastSuccessfulRead: null,
@@ -280,10 +304,10 @@
   updateBackendNotice();
 
   function init() {
-    if (!hasFirebase) return;
+    if (!hasFirebase || !features.firebase) return;
     servicesPromise = Promise.all([
-      import(CDN + "/firebase-app.js"),
-      import(CDN + "/firebase-firestore.js")
+      loadSdk("firebase-app.js"),
+      loadSdk("firebase-firestore.js")
     ]).then(function (mods) {
       var appSdk = mods[0], firestoreSdk = mods[1];
       var app = appSdk.getApps().find(function (item) { return item.name === "naggalama-web"; }) ||
@@ -308,7 +332,7 @@
 
       var settingsMap = {};
       function readSettings() {
-        var keys = ["contact", "socials", "footer", "homepage", "announcement"];
+        var keys = features.settings;
         return Promise.all(keys.map(function (key) {
           return observeFirebaseRead("site_settings/" + key, fs.getDoc(fs.doc(db, "site_settings", key))).then(function (snap) {
             if (snap.exists()) settingsMap[key] = snap.data();
@@ -457,19 +481,19 @@
 
       readSettings().then(function () {
         applySettings(settingsMap);
-        // Announcements
-        observeFirebaseRead("announcements", fs.getDocs(fs.query(fs.collection(db, "announcements"), fs.where("is_published", "==", true), fs.limit(20))))
+        // Announcements (site-wide on backend-enabled pages)
+        if (features.announcements) observeFirebaseRead("announcements", fs.getDocs(fs.query(fs.collection(db, "announcements"), fs.where("is_published", "==", true), fs.limit(20))))
           .then(function (snap) {
             var now = Date.now();
             var items = snap.docs.map(function (d) { return normalize(d.data()); }).filter(function (a) {
               var starts = toDate(a.starts_at), expires = toDate(a.expires_at);
               return (!starts || starts.getTime() <= now) && (!expires || expires.getTime() > now);
             }).sort(function (a, b) { return (toDate(b.created_at) || 0) - (toDate(a.created_at) || 0); });
-            var enabled = !settingsMap.homepage || !settingsMap.homepage.value || settingsMap.homepage.value.announcement_bar !== false;
+            var enabled = !(features.homepage && settingsMap.homepage && settingsMap.homepage.value && settingsMap.homepage.value.announcement_bar === false);
             if (enabled && items.length) showAnnouncement(items[0]);
           }).catch(function () {});
         // Published articles (merged with static fallback cards)
-        if (document.getElementById("newsGrid")) {
+        if (features.news && document.getElementById("newsGrid")) {
           observeFirebaseRead("articles", fs.getDocs(fs.query(fs.collection(db, "articles"), fs.where("status", "==", "published"), fs.limit(100))))
             .then(function (snap) {
               var rows = snap.docs.map(function (d) { return normalize(d.data()); })
@@ -480,7 +504,7 @@
         }
         // Published gallery images (requires Worker URL for signed delivery)
         var galGrid = document.getElementById("homeGalleryGrid") || document.querySelector(".gal-grid");
-        if (galGrid && workerUrl) {
+        if (features.gallery && galGrid && workerUrl) {
           Promise.all([
             observeFirebaseRead("gallery", fs.getDocs(fs.query(fs.collection(db, "gallery"), fs.where("status", "==", "published"), fs.where("is_published", "==", true), fs.limit(200)))),
             observeFirebaseRead("gallery_albums", fs.getDocs(fs.query(fs.collection(db, "gallery_albums"), fs.where("is_published", "==", true), fs.limit(100))))
@@ -508,7 +532,7 @@
 
   // Start immediately so backend.readyPromise is available to inline page
   // scripts (article.html) in the same tick; SDK loading itself is async.
-  if (hasFirebase) {
+  if (hasFirebase && features.firebase) {
     try { init(); } catch (error) { reportFirebaseFailure("Firebase initialization", error); }
   } else {
     updateBackendNotice();

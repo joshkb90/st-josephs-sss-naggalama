@@ -51,15 +51,22 @@
   /* ---------- reveal on scroll (subtle) ---------- */
   var revealEls = document.querySelectorAll(".reveal");
   if ("IntersectionObserver" in window && revealEls.length) {
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) {
-        if (en.isIntersecting) {
-          en.target.classList.add("in");
-          io.unobserve(en.target);
-        }
-      });
-    }, { threshold: 0.08, rootMargin: "0px 0px -40px 0px" });
-    revealEls.forEach(function (el) { io.observe(el); });
+    try {
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+          if (en.isIntersecting) {
+            en.target.classList.add("in");
+            io.unobserve(en.target);
+          }
+        });
+      }, { threshold: 0.08, rootMargin: "0px 0px -40px 0px" });
+      revealEls.forEach(function (el) { io.observe(el); });
+      // Hide reveal items only after the observer is active, so content stays
+      // visible when JavaScript fails, is disabled, or the API is unavailable.
+      document.documentElement.classList.add("js-reveal");
+    } catch (e) {
+      revealEls.forEach(function (el) { el.classList.add("in"); });
+    }
   } else {
     revealEls.forEach(function (el) { el.classList.add("in"); });
   }

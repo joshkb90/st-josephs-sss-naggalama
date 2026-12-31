@@ -383,9 +383,11 @@ table.data td:first-child{font-weight:700;color:var(--deep)}
 .to-top:hover{background:var(--gold-hover);color:var(--deep-2)}
 
 /* ---------- reveal animation ---------- */
-.reveal{opacity:0;transform:translateY(22px);transition:opacity .6s ease,transform .6s ease}
+.reveal{opacity:1;transform:none;transition:opacity .6s ease,transform .6s ease}
 .reveal.in{opacity:1;transform:none}
-@media (prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none;transition:none}html{scroll-behavior:auto}.btn,.card,.post-card,.post-card .ph img,.gal-item img,.socials a,.card-link svg{transition:none}.btn:hover,.card:hover,.post-card:hover,.post-card:focus-within,.socials a:hover,.post-card:hover .ph img,.gal-item:hover img,.card-link:hover svg{transform:none}}
+.js-reveal .reveal{opacity:0;transform:translateY(22px)}
+.js-reveal .reveal.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){.reveal,.js-reveal .reveal{opacity:1;transform:none;transition:none}html{scroll-behavior:auto}.btn,.card,.post-card,.post-card .ph img,.gal-item img,.socials a,.card-link svg{transition:none}.btn:hover,.card:hover,.post-card:hover,.post-card:focus-within,.socials a:hover,.post-card:hover .ph img,.gal-item:hover img,.card-link:hover svg{transform:none}}
 
 /* ---------- announcement bar (backend-driven) ---------- */
 .announce-bar{background:var(--gold);color:var(--deep-2);display:flex;gap:.9em;align-items:center;justify-content:center;flex-wrap:wrap;padding:.65em 1.2em;font-size:.88rem;font-weight:700;text-align:center}

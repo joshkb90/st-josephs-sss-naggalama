@@ -14,7 +14,11 @@
 <link rel="apple-touch-icon" sizes="180x180" href="../assets/img/favicon/apple-touch-icon.png">
 <link rel="stylesheet" href="assets/admin.css">
 </head>
-<body data-page="login" class="login-body">
+<body data-page="login" class="login-body auth-pending">
+<div class="login-checking" id="loginChecking" role="status" aria-live="polite">
+  <span class="login-spinner" aria-hidden="true"></span>
+  <span>Checking your session…</span>
+</div>
 <div class="login-page">
   <section class="login-brand" aria-label="St. Joseph's SSS Naggalama">
     <img class="login-brand-img" src="../assets/img/web/Arial-View.jpg" alt="Aerial view of St. Joseph's Senior Secondary School Naggalama">

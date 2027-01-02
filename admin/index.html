@@ -14,26 +14,28 @@
 <link rel="apple-touch-icon" sizes="180x180" href="../assets/img/favicon/apple-touch-icon.png">
 <link rel="stylesheet" href="assets/admin.css">
 </head>
-<body data-page="dashboard">
+<body data-page="dashboard" class="auth-pending">
 <a class="skip-link" href="#main-content">Skip to main content</a><div class="admin-shell"><aside class="sidebar" id="adminSidebar"></aside><main class="main" id="main-content"><div class="admin-top"><h1>Dashboard</h1><a class="btn btn-outline btn-sm" href="../index.html">View Public Website</a></div>
-<div class="stat-grid">
-  <div class="stat-card"><div class="n" id="statPublished">–</div><div class="t">Published Articles</div></div>
-  <div class="stat-card"><div class="n" id="statDrafts">–</div><div class="t">Draft Articles</div></div>
-  <div class="stat-card"><div class="n" id="statPending">–</div><div class="t">Pending Approvals</div></div>
-  <div class="stat-card"><div class="n" id="statEnquiries">–</div><div class="t">Pending Enquiries</div></div>
-  <div class="stat-card"><div class="n" id="statPhotos">–</div><div class="t">Gallery Images</div></div>
-  <div class="stat-card"><div class="n" id="statAlbums">–</div><div class="t">Albums</div></div>
-  <div class="stat-card"><div class="n" id="statStaff">–</div><div class="t">Active Staff Accounts</div></div>
+<div class="stat-grid" id="dashboardStats" aria-busy="true">
+  <div class="stat-card"><div class="n" id="statPublished"><span class="skeleton skeleton-stat" aria-hidden="true"></span></div><div class="t">Published Articles</div></div>
+  <div class="stat-card"><div class="n" id="statDrafts"><span class="skeleton skeleton-stat" aria-hidden="true"></span></div><div class="t">Draft Articles</div></div>
+  <div class="stat-card"><div class="n" id="statPending"><span class="skeleton skeleton-stat" aria-hidden="true"></span></div><div class="t">Pending Approvals</div></div>
+  <div class="stat-card"><div class="n" id="statEnquiries"><span class="skeleton skeleton-stat" aria-hidden="true"></span></div><div class="t">Pending Enquiries</div></div>
+  <div class="stat-card"><div class="n" id="statPhotos"><span class="skeleton skeleton-stat" aria-hidden="true"></span></div><div class="t">Gallery Images</div></div>
+  <div class="stat-card"><div class="n" id="statAlbums"><span class="skeleton skeleton-stat" aria-hidden="true"></span></div><div class="t">Albums</div></div>
+  <div class="stat-card"><div class="n" id="statStaff"><span class="skeleton skeleton-stat" aria-hidden="true"></span></div><div class="t">Active Staff Accounts</div></div>
   <div class="stat-card"><div class="n"><a href="approvals.html" style="text-decoration:none">Review →</a></div><div class="t">Content Approvals</div></div>
 </div>
+<div class="notice notice-err" id="dashboardError" role="alert" style="display:none"></div>
 <div class="two-col">
-  <div class="panel"><h2>Recent Activity</h2><div id="recentActivity"><p class="muted">Loading…</p></div></div>
-  <div class="panel"><h2>Recent Announcements</h2><div id="recentAnnounce"><p class="muted">Loading…</p></div>
+  <div class="panel"><h2>Recent Activity</h2><div id="recentActivity"><span class="skeleton skeleton-line" aria-hidden="true"></span><span class="skeleton skeleton-line" aria-hidden="true"></span><span class="skeleton skeleton-line short" aria-hidden="true"></span></div></div>
+  <div class="panel"><h2>Recent Announcements</h2><div id="recentAnnounce"><span class="skeleton skeleton-line" aria-hidden="true"></span><span class="skeleton skeleton-line" aria-hidden="true"></span><span class="skeleton skeleton-line short" aria-hidden="true"></span></div>
   <p><a href="announcements.html">Manage announcements →</a></p></div>
-  <div class="panel"><h2>Notifications</h2><div id="recentNotifications"><p class="muted">Loading…</p></div><p><a href="notifications.html">View all notifications →</a></p></div>
+  <div class="panel"><h2>Notifications</h2><div id="recentNotifications"><span class="skeleton skeleton-line" aria-hidden="true"></span><span class="skeleton skeleton-line" aria-hidden="true"></span><span class="skeleton skeleton-line short" aria-hidden="true"></span></div><p><a href="notifications.html">View all notifications →</a></p></div>
 </div>
 </main></div><div class="toast" id="toast"></div>
 <script src="../assets/js/firebase/config.js"></script>
+<script src="assets/dashboard.js"></script>
 <script src="assets/admin.js"></script>
 </body>
 </html>

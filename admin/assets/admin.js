@@ -294,23 +294,68 @@
 
   var controllers = {
     dashboard: function () {
-      function countBy(items, predicate) { return (items || []).filter(predicate).length; }
+      if (!profile) return;
+      function settle(promise) {
+        return Promise.resolve(promise).then(function (items) {
+          return { ok: true, items: items || [] };
+        }, function () {
+          return { ok: false, items: null };
+        });
+      }
+      function renderStat(id, stat) {
+        var el = $(id); if (!el) return;
+        if (stat && stat.state === "ready") {
+          el.textContent = String(stat.value);
+          el.classList.remove("stat-error");
+        } else {
+          el.textContent = "Unavailable";
+          el.classList.toggle("stat-error", !!stat && stat.state === "error");
+        }
+      }
+      var grid = $("dashboardStats");
+      if (grid) grid.setAttribute("aria-busy", "true");
+      var articlesPromise = fs.listStaffRecords("articles");
+      var galleryPromise = fs.listStaffRecords("gallery");
+      var albumsPromise = fs.listStaffRecords("gallery_albums");
+      var teachersPromise = isAdmin() ? fs.listTeachers() : Promise.resolve({ restricted: true });
+      var enquiriesPromise = isAdmin() ? fs.listEnquiries() : Promise.resolve({ restricted: true });
       Promise.all([
-        fs.listStaffRecords("articles").catch(function () { return []; }),
-        fs.listStaffRecords("gallery").catch(function () { return []; }),
-        fs.listStaffRecords("gallery_albums").catch(function () { return []; }),
-        isAdmin() ? fs.listTeachers().catch(function () { return null; }) : Promise.resolve(null),
-        isAdmin() ? fs.listEnquiries().catch(function () { return null; }) : Promise.resolve(null)
+        settle(articlesPromise),
+        settle(galleryPromise),
+        settle(albumsPromise),
+        isAdmin() ? settle(teachersPromise) : Promise.resolve({ restricted: true }),
+        isAdmin() ? settle(enquiriesPromise) : Promise.resolve({ restricted: true })
       ]).then(function (res) {
-        var articles = res[0], gallery = res[1], albums = res[2], teachers = res[3], enquiries = res[4];
-        $("statPublished").textContent = countBy(articles, function (a) { return a.status === "published"; });
-        $("statDrafts").textContent = countBy(articles, function (a) { return a.status === "draft"; });
-        $("statPending").textContent = countBy(articles, function (a) { return ["submitted", "under_review"].indexOf(a.status) >= 0; })
-          + countBy(gallery, function (p) { return p.status === "submitted"; });
-        $("statPhotos").textContent = gallery.length;
-        $("statAlbums").textContent = albums.length;
-        $("statStaff").textContent = teachers === null ? "Unavailable" : (teachers ? countBy(teachers, function (t) { return t.is_active === true; }) : "—");
-        $("statEnquiries").textContent = enquiries === null ? "Unavailable" : (enquiries ? countBy(enquiries, function (e) { return e.status === "pending"; }) : "—");
+        var compute = window.NaggalamaDashboard && window.NaggalamaDashboard.computeDashboardStats;
+        if (!compute) {
+          ["statPublished", "statDrafts", "statPending", "statPhotos", "statAlbums", "statStaff", "statEnquiries"].forEach(function (id) {
+            renderStat(id, { state: "error" });
+          });
+          if (grid) grid.setAttribute("aria-busy", "false");
+          return;
+        }
+        var stats = compute({
+          articles: res[0], gallery: res[1], albums: res[2],
+          teachers: res[3], enquiries: res[4]
+        }, profile.role);
+        renderStat("statPublished", stats.published);
+        renderStat("statDrafts", stats.drafts);
+        renderStat("statPending", stats.pending);
+        renderStat("statPhotos", stats.photos);
+        renderStat("statAlbums", stats.albums);
+        renderStat("statStaff", stats.staff);
+        renderStat("statEnquiries", stats.enquiries);
+        var errorBox = $("dashboardError");
+        if (errorBox) {
+          if (stats.errors && stats.errors.length) {
+            errorBox.textContent = "Some dashboard figures could not be loaded: " + stats.errors.join(", ") + ". Reload the page to try again.";
+            errorBox.style.display = "";
+          } else {
+            errorBox.textContent = "";
+            errorBox.style.display = "none";
+          }
+        }
+        if (grid) grid.setAttribute("aria-busy", "false");
       });
       if (isAdmin()) {
         fs.listAuditLogs(8).then(function (items) {
@@ -1050,8 +1095,13 @@
     var form = $("loginForm");
     if (!form) return;
     authApi.getSession().then(function (session) {
-      if (session && session.role) window.location.href = "index.html";
+      if (session && session.role) {
+        window.location.replace("index.html");
+        return;
+      }
+      document.body.classList.remove("auth-pending");
     }).catch(function (error) {
+      document.body.classList.remove("auth-pending");
       reportAuthFailure("session restore", error);
       var err = $("loginError");
       if (err) {
@@ -1123,6 +1173,7 @@
 
   function boot() {
     if (page === "login" && window.location.protocol === "file:") {
+      document.body.classList.remove("auth-pending");
       var loginError = $("loginError");
       if (loginError) {
         loginError.textContent = "Do not open this page directly as a file. Start a local HTTP server and open http://localhost:8000/admin/login.html.";
@@ -1148,6 +1199,7 @@
       if (page === "activate") { bindPasswordReset(); return; }
       if (!firebaseApp.isFirebaseConfigured()) {
         notice("Firebase is not configured yet. Fill in assets/js/firebase/config.js with the school's Firebase web settings. No fake login is offered.", "warn");
+        document.body.classList.remove("auth-pending");
         return;
       }
       lastSuccessfulStage = "firebase-configured";
@@ -1200,6 +1252,7 @@
             return;
           }
           failingStage = "sidebar-render";
+          document.body.classList.remove("auth-pending");
           renderSidebar();
           lastSuccessfulStage = "sidebar-rendered";
           var fn = controllers[page];
@@ -1211,6 +1264,7 @@
         });
       });
     }).catch(function (error) {
+      document.body.classList.remove("auth-pending");
       reportAuthFailure("portal initialization", error);
       console.warn("[Naggalama portal] Temporary initialization stage diagnostic.", {
         lastSuccessfulStage: typeof lastSuccessfulStage === "string" ? lastSuccessfulStage : "module-import",

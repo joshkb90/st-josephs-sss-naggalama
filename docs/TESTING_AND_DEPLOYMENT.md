@@ -1,6 +1,6 @@
 # Testing and Deployment — St. Joseph's SSS Naggalama
 
-Updated: 2026-12-31
+Updated: 2027-01-02
 
 ## Test results in this build (local only)
 
@@ -29,19 +29,47 @@ The 2026-12-31 phase added automated checks for `robots.txt`, `sitemap.xml`
 completeness and XML validity, canonical URLs, Open Graph and Twitter tags,
 `School` and `NewsArticle` JSON-LD, `noindex` on `article.html` and the staff
 portal, internal links and assets, and image `width`/`height` attributes.
-The local browser panel did not attach during the 2026-12-31 check, so no
-browser smoke test was completed. A local HTTP smoke check served `index.html`,
-`news.html`, an article page, `gallery.html`, `contact.html`, `admin/login.html`,
-`robots.txt` and `sitemap.xml` with HTTP 200.
 
-## Not tested (no live access used)
+## Live acceptance (Phase 4C-5, 2026-12-31)
 
-- Real Firebase Auth sign-in, password reset emails, Firestore production rules.
+The deployed site at `https://joshkb90.github.io/st-josephs-sss-naggalama/`
+passed live acceptance testing:
+
+- All 9 public pages, 3 static articles, `article.html`, admin login/activate
+  pages, `robots.txt` and `sitemap.xml` returned HTTP 200.
+- A crawl of 146 live internal links and assets found no real failures.
+- `sitemap.xml` lists 38 URLs (9 pages and 29 articles) on the correct domain;
+  all return HTTP 200 and match their canonical URLs.
+- Titles, descriptions, canonical, Open Graph and Twitter tags, and JSON-LD
+  parse as valid on the checked pages.
+- Real-browser checks at 360, 390, 768 and 1366 px found no horizontal
+  overflow and no broken images. The mobile menu, news filter, gallery filter
+  and lightbox, and contact form validation worked.
+- The enquiry form was tested with a mocked backend (`NaggalamaBackend.submitEnquiry`
+  was replaced in the browser). The payload was captured, the success state was
+  shown, the form was reset and no `/enquiries` network POST was sent. No real
+  enquiry was sent.
+- The live Firebase client connected and read public articles with 0 errors.
+- The deployed Worker allowed the GitHub Pages origin (`OPTIONS /enquiries` →
+  204). `GET /` and `GET /enquiries` returned 401, which shows that staff
+  authentication is required.
+- `article.html` and `admin/login.html` carry `noindex, follow`.
+
+These checks do not cover signed-in portal work, Firestore rules/indexes
+alignment, Cloudinary uploads/deletes, the D1 schema, Worker secrets or a real
+enquiry write. See `docs/HANDOVER_READINESS.md` for the full status.
+
+## Still not tested (needs authorised school access)
+
+- Real Firebase Auth sign-in, password reset emails, staff role flows and
+  Firestore production write rules/indexes.
 - Real Cloudinary uploads/previews/replacements/deletions.
-- Deployed Worker, D1 binding, production CORS.
-- The current role-specific portal pages and ownership handover UI have not
-  been browser-tested with authorized signed-in accounts.
-- Real Supabase data export/migration and real school backups.
+- Whether the D1 schema is applied remotely, Worker secret values, a real
+  enquiry write, and rate limiting across Worker restarts.
+- The current role-specific portal pages and ownership handover UI with
+  authorized signed-in accounts.
+- Real Supabase data export/migration, real school backups and a restore
+  rehearsal.
 
 ## Local testing with the Emulator
 
@@ -82,34 +110,42 @@ project. Do not use the production Owner credentials against an emulator.
    emulators, seed Owner state/profile/claim and active Admin/Editor profiles,
    and run a local Worker.
 
-## Deployment preparation (requires explicit approval; not done)
+## Deployment status and remaining production steps
 
-1. After emulator validation, publish `firestore.rules` and
-   `firestore.indexes.json` to the school's Firebase project. The last
-   read-only production check found the public `site_settings/contact` read
-   denied; confirm project/database alignment and retest after deployment.
-   Notifications require the `notifications` composite index
-   (`recipient_id` ASCENDING, `created_at` DESCENDING) that is declared in
-   `firestore.indexes.json`; deploy indexes before using the notifications
-   page.
-2. The D1 binding and supplied database ID are configured in
-   `cloudflare/wrangler.toml`. After confirming the target and receiving
-   approval, apply the schema from the repository root with:
+GitHub Pages and the Cloudflare Worker are deployed, and `workerUrl` in
+`assets/js/firebase/config.js` is set to the deployed Worker URL. The live
+public site passed Phase 4C-5 acceptance testing (above).
+
+The steps below still need authorised school access and approval. Do not
+assume they are done:
+
+1. Confirm the Firestore production rules and indexes match this repository.
+   The 2026-12-31 live check read public articles successfully, but the earlier
+   2026-12-19 check found the public `site_settings/contact` read denied.
+   Confirm project/database alignment, publish `firestore.rules` and
+   `firestore.indexes.json` with approval, and retest. Notifications require
+   the `notifications` composite index (`recipient_id` ASCENDING,
+   `created_at` DESCENDING) declared in `firestore.indexes.json`; deploy
+   indexes before using the notifications page.
+2. Confirm the D1 schema is applied to `naggalama-enquiries`. If it is not,
+   after confirming the target and receiving approval, apply it from the
+   repository root with:
    `npx wrangler d1 execute naggalama-enquiries --remote --file=cloudflare\enquiry-rate.schema.sql --config=cloudflare\wrangler.toml`
-   This command has **not** been run.
-3. Set Worker secrets: `FIREBASE_SERVICE_ACCOUNT_EMAIL`,
-    `FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY`, and `CLOUDINARY_API_SECRET`; verify
-    the Cloudinary API key and other vars, and confirm the production origin in
-    `ALLOWED_ORIGINS`. Never place private values in source or browser config.
-4. Deploy the Worker only with approval; verify its exact URL and health route,
-    then set that URL in `assets/js/firebase/config.js`. The URL is intentionally
-    blank until a deployment is confirmed.
+   This command has not been run as part of the documented checks.
+3. Confirm the Worker secrets `FIREBASE_SERVICE_ACCOUNT_EMAIL`,
+   `FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY` and `CLOUDINARY_API_SECRET` are set.
+   Verify the Cloudinary API key and other vars, and confirm the production
+   origin in `ALLOWED_ORIGINS`. Never place private values in source or browser
+   config.
+4. If the Worker is redeployed or moved to a school-owned Cloudflare account,
+   verify its exact URL and health route, then set that URL in
+   `assets/js/firebase/config.js`.
 5. Verify Firebase Console auth settings (no public sign-up, authorized domains,
    reset email template).
 6. Follow `docs/OWNER_HANDOVER.md` to create the first Owner only after
-    authorized project and account review. No account has been created.
-7. Serve/sync the static site (GitHub Pages) and test all pages, contact form,
-   gallery/article dynamic content, and portal workflows.
+   authorized project and account review. No account has been created.
+7. After any change, test the affected pages, contact form, gallery/article
+   dynamic content and portal workflows.
 8. Take backups before any data operation; keep the Supabase rollback until
    live Firebase verification passes.
 

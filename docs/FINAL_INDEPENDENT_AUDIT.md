@@ -7,7 +7,9 @@ Scope: local repository only. No commit, push, deployment or live-service change
 > ownership-control implementation. Its five-role descriptions, bootstrap
 > procedure and test counts are superseded by `docs/OWNER_HANDOVER.md`,
 > `FIREBASE_SETUP.md`, `firestore.rules`, and `docs/TESTING_AND_DEPLOYMENT.md`.
-> Read those current files for the implementation and validation status.
+> Read those current files for the implementation and validation status. For
+> the current live deployment and acceptance status, see
+> `docs/HANDOVER_READINESS.md`.
 
 ## Follow-up verification — 2026-12-19
 

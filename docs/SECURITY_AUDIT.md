@@ -1,6 +1,11 @@
 # Security Audit — St. Joseph's SSS Naggalama
 
-Updated: 2026-12-19
+Updated: 2027-01-02
+
+> **Status note.** Current live deployment and acceptance status is recorded in
+> `docs/HANDOVER_READINESS.md`. Phase 4C-5 live checks covered the public site
+> and the deployed Worker's CORS and auth gating only. The controls below are
+> not yet verified with signed-in production accounts.
 
 ## Three-role ownership controls (local implementation)
 

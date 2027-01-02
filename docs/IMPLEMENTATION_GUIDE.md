@@ -1,6 +1,6 @@
 # Implementation Guide — St. Joseph's SSS Naggalama
 
-Updated: 2026-12-19
+Updated: 2027-01-02
 
 ## Architecture
 
@@ -49,16 +49,17 @@ environment. Never place service-account keys or Cloudinary secrets here.
   `FIREBASE_SERVICE_ACCOUNT_EMAIL`, `FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY`,
   `ALLOWED_ORIGINS`.
 - D1: `naggalama-enquiries` and `ENQUIRY_RATE_DB` are set in `wrangler.toml`.
-  The schema in `cloudflare/enquiry-rate.schema.sql` has not been applied
-  remotely. Production rate limiting fails closed if D1 is missing/unavailable;
-  local development can explicitly use the in-memory limiter.
+  Whether the schema in `cloudflare/enquiry-rate.schema.sql` is applied remotely
+  is not verified. Production rate limiting fails closed if D1 is
+  missing/unavailable; local development can explicitly use the in-memory
+  limiter.
 
 ### Backups / scripts
 Use short-lived service accounts exported in the shell only:
 `FIREBASE_BACKUP_SERVICE_ACCOUNT_*` (read-only),
 `FIREBASE_RESTORE_SERVICE_ACCOUNT_*` (write), and the secure local
 `FIREBASE_SERVICE_ACCOUNT_*` variables for `bootstrap-admin.mjs`. See
-`docs/BACKUP_RECOVERY.md` and `docs/OWNER_HANDOVER.md`.
+`BACKUP_RECOVERY.md` and `docs/OWNER_HANDOVER.md`.
 
 ## Authentication and role mapping
 
@@ -139,7 +140,7 @@ Use `scripts/supabase-to-firestore.mjs` with a JSON export under `backups/`:
 
 ## Backup and recovery
 
-See `docs/BACKUP_RECOVERY.md`. Scripts enforce `backups/` containment and
+See `BACKUP_RECOVERY.md`. Scripts enforce `backups/` containment and
 checksums; local rehearsal test is in `tests/backup-restore.test.mjs`.
 
 ## School ownership and handover checklist
@@ -159,15 +160,19 @@ checksums; local rehearsal test is in `tests/backup-restore.test.mjs`.
   check.
 
 - **GitHub**: repository owned by the school; transfer only via explicit
-  account action; keep branch protection and backups.
+  account action; keep branch protection and backups. See
+  `docs/HANDOVER_READINESS.md` section 7.1 for the transfer steps and Pages
+  checks.
 - **Firebase**: school-owned Google account/project; billing left on free tier;
-  staff added with least privilege.
+  staff added with least privilege. See section 7.2 for account and Owner
+  handover.
 - **Cloudinary**: school-owned account; API secret stored only in Cloudflare
-  secrets; key rotation procedure documented.
+  secrets; key rotation procedure documented. See section 7.4 for media
+  handover.
 - **Cloudflare**: school-owned account with Worker + D1; domain/DNS ownership
-  transferred explicitly.
+  transferred explicitly. See section 7.3 for Worker and D1 handover.
 - **Domain & hosting**: school-owned registrar/GitHub Pages/DNS; renewals
-  tracked by the school.
+  tracked by the school. See section 7.5 for custom domain and DNS steps.
 - **Access revocation**: disable/delete staff profile and Auth account (staff
   page/Worker), rotate Worker/Cloudinary/service-account secrets when a
   developer leaves.
@@ -179,9 +184,15 @@ checksums; local rehearsal test is in `tests/backup-restore.test.mjs`.
 
 ## Current production verification
 
-The Firebase SDK initializes on GitHub Pages, but an anonymous read of
-`site_settings/contact` returned `permission-denied` during the 2026-12-19
-read-only audit. The committed rules allow that public read, so production
-rules/database alignment still needs to be corrected and verified. The site has
-no configured Worker URL; Worker deployment, Cloudinary secrets and D1 remain
-unverified. Do not equate `sdkReady` with a successful backend read.
+The public site is live on GitHub Pages and uses the deployed Cloudflare
+Worker URL in `workerUrl` (`https://naggalama-api.joshuakawanguzi22.workers.dev`).
+The 2026-12-31 live acceptance check (Phase 4C-5) showed that the Firebase SDK
+connected and read public articles with 0 errors, and that the Worker allows the
+GitHub Pages origin (`OPTIONS /enquiries` → 204) and requires staff sign-in
+(`GET /` → 401).
+
+Still unverified: whether the deployed Firestore rules/indexes match this
+repository (the 2026-12-19 check found the public `site_settings/contact` read
+denied), Worker secret values, the remote D1 schema, a real enquiry write, and
+Cloudinary upload/delete. Do not equate `sdkReady` with a successful backend
+read. See `docs/HANDOVER_READINESS.md` for the full status.

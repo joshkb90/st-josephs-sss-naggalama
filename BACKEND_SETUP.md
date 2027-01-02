@@ -1,6 +1,6 @@
 # Backend Setup — Cloudflare Worker, D1, Cloudinary, Firebase
 
-Updated: 2026-12-19
+Updated: 2027-01-02
 
 The backend is the existing Cloudflare Worker in `cloudflare/worker.mjs`. The
 browser portals call it for enquiries, signed image uploads, private preview,
@@ -20,18 +20,35 @@ and set:
   school domain)
 
 The checked-in Wrangler config targets the Firebase project and GitHub Pages
-origin, includes the supplied Cloudinary cloud name and D1 database binding,
-and uses production fail-closed rate limiting. The Cloudinary API key remains
-a placeholder. The D1 schema has not been applied remotely. Local `.dev.vars`
-and production secrets were not inspected.
+origin, includes the Cloudinary cloud name and API key and the D1 database
+binding, and uses production fail-closed rate limiting. Local `.dev.vars` and
+production secrets were not inspected. Whether the D1 schema is applied and
+which secrets are set in the deployed Worker are not verified.
+
+## Cloudflare production status
+
+The Worker is deployed at `https://naggalama-api.joshuakawanguzi22.workers.dev`,
+and `assets/js/firebase/config.js` has this exact base URL in `workerUrl`.
+
+Live checks on 2026-12-31 (Phase 4C-5):
+
+- `GET /` and `GET /enquiries` return HTTP 401 (`Sign in is required.`).
+- `OPTIONS /enquiries` with the GitHub Pages origin returns HTTP 204, so the
+  site origin is allowed by CORS.
+- No real enquiry was submitted. A mocked browser test confirmed the form
+  payload path and that the page sends no direct Firestore write.
+
+Not verified (needs authorised school access): D1 schema applied remotely,
+Worker secret values, service-account permissions, Cloudinary upload/delete,
+a real enquiry write, and rate limiting across Worker restarts.
 
 ## Cloudflare production setup (manual; needs approval)
 
-No production commands below have been run. First obtain school-owner approval
-and confirm the Cloudflare account and database target. The D1 database
-`naggalama-enquiries` and `ENQUIRY_RATE_DB` binding/ID are recorded in
-`cloudflare/wrangler.toml`; the schema must still be applied. From the
-repository root, the prepared command is:
+The steps below are still required if the Worker moves to a school-owned
+Cloudflare account or the configuration changes. Confirm the Cloudflare account
+and database target before you run them. The D1 database `naggalama-enquiries`
+and `ENQUIRY_RATE_DB` binding/ID are recorded in
+`cloudflare/wrangler.toml`. From the repository root, the command is:
 
 ```powershell
 npx wrangler d1 execute naggalama-enquiries --remote --file=cloudflare\enquiry-rate.schema.sql --config=cloudflare\wrangler.toml
@@ -44,12 +61,12 @@ using `npx wrangler secret put` for `CLOUDINARY_API_SECRET`,
 Never put private keys in `.dev.vars.example`, browser config, or Git.
 
 Before any approved deployment, confirm `ALLOWED_ORIGINS` includes
-`https://joshkb90.github.io`, verify Cloudinary identifiers and Firebase
-service-account permissions, deploy from this checked-out configuration,
-verify `GET /health`, and only then set the exact deployed base URL in
-`assets/js/firebase/config.js` → `workerUrl`. Do not guess the Worker URL from
-the Cloudflare account or subdomain. Verify Firebase Authentication authorized
-domains separately.
+`https://joshkb90.github.io` (or the final site origin), verify Cloudinary
+identifiers and Firebase service-account permissions, deploy from this
+checked-out configuration, verify `GET /health`, and only then set the exact
+deployed base URL in `assets/js/firebase/config.js` → `workerUrl`. Do not guess
+the Worker URL from the Cloudflare account or subdomain. Verify Firebase
+Authentication authorized domains separately.
 
 ## Worker routes
 
@@ -75,6 +92,8 @@ Bootstrap is deliberately not a Worker route; see `docs/OWNER_HANDOVER.md`.
 Supabase setup is retained only as historical rollback reference; HTML pages no
 longer load `assets/js/supabase-client.js` or `assets/js/config.js`.
 
-The GitHub Pages site currently has no Worker URL configured. Therefore the
-Worker's actual deployment status, secrets, D1 binding and Cloudinary
-connectivity cannot be inferred from the public site or source configuration.
+The live public site uses the deployed Worker above. A page served from a
+different origin must be added to `ALLOWED_ORIGINS` before the Worker accepts
+its calls. Worker secrets, the D1 schema and Cloudinary credentials cannot be
+inferred from the public site or source configuration; see
+`docs/HANDOVER_READINESS.md` for the handover checks.

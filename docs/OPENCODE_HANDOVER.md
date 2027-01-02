@@ -1,6 +1,6 @@
 # Developer Handover — St. Joseph's SSS Naggalama
 
-Updated: 2026-12-18
+Updated: 2027-01-02
 
 ## What changed
 
@@ -24,7 +24,7 @@ Updated: 2026-12-18
 
 | Area | Files |
 | --- | --- |
-| Browser Firebase config | `assets/js/firebase/config.js` (public identifiers; `workerUrl` pending) |
+| Browser Firebase config | `assets/js/firebase/config.js` (public identifiers; `workerUrl` set to the deployed Worker) |
 | Firebase services | `assets/js/firebase/{firebase-app,auth-service,firestore-service,cloudinary-service,backend-service}.mjs` |
 | Public dynamic client | `assets/js/firebase/public-site.js`, `assets/js/main.js`, `article.html` |
 | Staff portal | `admin/assets/admin.js`, `admin/assets/gallery.js`, `admin/*.html` |
@@ -59,5 +59,8 @@ For local Emulator work set `useEmulators: true` in
 
 ## Open issues
 
-See `docs/REMAINING_TASKS.md` — chiefly Worker service-account secrets, D1
-binding, Worker URL, Firebase Console settings and live verification.
+See `docs/REMAINING_TASKS.md` and `docs/HANDOVER_READINESS.md`. The public site
+is live on GitHub Pages and the Worker is deployed with `workerUrl` set. Still
+open: Worker service-account secrets, the remote D1 schema, Firebase Console
+settings, a real enquiry write, Cloudinary upload/delete, signed-in role tests
+and the first-Owner bootstrap.

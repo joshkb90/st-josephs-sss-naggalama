@@ -6,7 +6,8 @@ Updated: 2026-12-18 (local implementation complete; no production deployment)
 > correction and Owner bootstrap/transfer. Its five-role mapping and Emulator
 > pass claims do not describe the current rules. See
 > `docs/OWNER_HANDOVER.md` and `docs/TESTING_AND_DEPLOYMENT.md` for current
-> procedures and validation status.
+> procedures and validation status. For the current live deployment and
+> acceptance status, see `docs/HANDOVER_READINESS.md`.
 
 ## Summary
 

@@ -1,31 +1,38 @@
 # Firebase Setup — St. Joseph's SSS Naggalama
 
-Updated: 2026-12-19
+Updated: 2027-01-02
 
 The application uses **Firebase Authentication (email/password, invite only)**
 and **Cloud Firestore**. The browser configuration lives in
 `assets/js/firebase/config.js` (public identifiers only) and already contains
-the school web app settings supplied for this build. `workerUrl` must be filled
-in after the Cloudflare Worker is deployed. `.firebaserc` selects the same
-project as the browser configuration for Firebase CLI commands.
+the school web app settings supplied for this build. `workerUrl` holds the
+deployed Cloudflare Worker base URL. `.firebaserc` selects the same project as
+the browser configuration for Firebase CLI commands.
 
 ## Production verification status
 
-A read-only check on 2026-12-19 initialized the deployed Firebase client, but
-an anonymous read of `site_settings/contact` returned `permission-denied`.
-The checked-in rules allow this document to be read publicly. This indicates
-that the live rules or target database do not match this repository. No
-production settings or data were changed during the check.
+A read-only browser check on 2026-12-31 (Phase 4C-5) against the live GitHub
+Pages site showed the Firebase client connected and read public articles with
+no errors (`firebaseStatus: connected`, `errorCount: 0`).
 
-After confirming the intended Firebase project, publish the reviewed local
-rules and indexes:
+An earlier read-only check on 2026-12-19 found that an anonymous read of
+`site_settings/contact` returned `permission-denied`, although the checked-in
+rules allow that document to be read publicly. The live read of public
+articles now succeeds, but the `site_settings/contact` read, staff write paths,
+the notifications index and whether the deployed rules and indexes match this
+repository remain unverified. No production settings or data were changed.
+
+With school approval, publish the reviewed local rules and indexes if the live
+database does not match this repository:
 
 ```text
 firebase deploy --only firestore:rules,firestore:indexes --project st-josephs-sss-naggalama
 ```
 
-Then recheck that `site_settings/contact` is readable without authentication
-and that staff profiles and enquiries remain denied to anonymous users.
+Then recheck that `site_settings/contact` is readable without authentication,
+that the notifications index is deployed, and that staff profiles and
+enquiries remain denied to anonymous users. See `docs/HANDOVER_READINESS.md`
+for the remaining handover checks.
 
 ## Firebase Console checklist (manual; not changed by code)
 

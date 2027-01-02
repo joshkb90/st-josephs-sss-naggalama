@@ -72,11 +72,12 @@
       }
       function render() {
         var generation = ++renderGeneration;
-        if (!photos.length) { revokePreviews(); grid.innerHTML = '<div class="empty">No photographs yet. Upload approved school photographs to begin.</div>'; return; }
+        if (!photos.length) { revokePreviews(); grid.removeAttribute("aria-busy"); grid.innerHTML = '<div class="empty">No photographs yet. Upload approved school photographs to begin.</div>'; return; }
         Promise.all(photos.map(function (p) { return viewUrl(p).catch(function () { return ""; }); })).then(function (urls) {
           if (generation !== renderGeneration) { urls.forEach(function (u) { if (u && u.indexOf("blob:") === 0) URL.revokeObjectURL(u); }); return; }
           revokePreviews();
           previewUrls = urls.filter(function (u) { return u && u.indexOf("blob:") === 0; });
+          grid.removeAttribute("aria-busy");
           grid.innerHTML = photos.map(function (p, i) {
             var canEdit = canEditPhoto(p);
             return '<div class="thumb-card"><img src="' + api.esc(urls[i]) + '" alt="' + api.esc(p.caption || p.title || "School photograph") + '" loading="lazy"><div class="tb">' +
@@ -95,6 +96,7 @@
         });
       }
       function load() {
+        if (api.skeleton) api.skeleton(grid, "thumbs", 6, "Loading photographs…");
         Promise.all([api.listAlbums(), api.listGallery()]).then(function (res) {
           albums = res[0].sort(function (a, b) { return (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0); });
           photos = res[1].sort(function (a, b) {
@@ -105,7 +107,10 @@
             return bt - at;
           });
           render();
-        }).catch(function (e) { api.toast(e.message || "Photographs could not be loaded.", true); });
+        }).catch(function (e) {
+          var message = e.message || "Photographs could not be loaded. Reload the page and try again.";
+          if (api.loadError) api.loadError(grid, message); else api.toast(message, true);
+        });
       }
       function saveMeta(id) {
         return api.saveGalleryRecord(null, {

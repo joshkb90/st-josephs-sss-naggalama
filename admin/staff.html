@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="../assets/img/favicon/apple-touch-icon.png">
 <link rel="stylesheet" href="assets/admin.css">
 </head>
-<body data-page="staff">
+<body data-page="staff" class="auth-pending">
 <a class="skip-link" href="#main-content">Skip to main content</a><div class="admin-shell"><aside class="sidebar" id="adminSidebar"></aside><main class="main" id="main-content"><div class="admin-top"><h1>Staff Management</h1><a class="btn btn-outline btn-sm" href="../index.html">View Public Website</a></div>
 <div class="notice notice-warn">Administrators can invite and manage editors. Only the current Owner can appoint administrators or transfer ownership. Staff set their own password from the secure Firebase reset link; public self-registration is disabled.</div>
 <div class="panel" style="max-width:760px"><h2>Invite a staff member</h2>
@@ -46,7 +46,7 @@
     <button class="btn btn-outline" id="ownershipRepairBtn" type="button">Retry claim synchronization</button>
   </div>
 </section>
-<div id="staffList"><p class="muted">Loading staff…</p></div>
+<div id="staffList" aria-busy="true"><span class="sr-only">Loading staff…</span><div class="skeleton-panel" aria-hidden="true"><span class="skeleton skeleton-title"></span><span class="skeleton skeleton-text"></span><span class="skeleton skeleton-text short"></span></div><div class="skeleton-panel" aria-hidden="true"><span class="skeleton skeleton-title"></span><span class="skeleton skeleton-text"></span><span class="skeleton skeleton-text short"></span></div></div>
 </main></div><div class="toast" id="toast"></div>
 <script src="../assets/js/firebase/config.js"></script>
 <script src="assets/admin.js"></script>

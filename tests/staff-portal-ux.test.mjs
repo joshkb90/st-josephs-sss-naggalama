@@ -7,6 +7,7 @@ import vm from "node:vm";
 const root = process.cwd();
 const dashboardScript = await readFile(path.join(root, "admin/assets/dashboard.js"), "utf8");
 const adminJs = await readFile(path.join(root, "admin/assets/admin.js"), "utf8");
+const galleryJs = await readFile(path.join(root, "admin/assets/gallery.js"), "utf8");
 const adminCss = await readFile(path.join(root, "admin/assets/admin.css"), "utf8");
 const dashboardHtml = await readFile(path.join(root, "admin/index.html"), "utf8");
 const loginHtml = await readFile(path.join(root, "admin/login.html"), "utf8");
@@ -191,4 +192,127 @@ test("dashboard keeps the mobile layout: two-column stats, stacked panels and dr
   assert.match(adminCss, /@media \(max-width:960px\)\{[\s\S]*?\.main\{padding:1\.2em 1em 3em\}/);
   assert.match(adminJs, /function ensureDrawerControls\(\)/);
   assert.match(adminJs, /matchMedia\("\(max-width:960px\)"\)/);
+});
+
+test("session-checking spinner sits above the centred message", () => {
+  const spinnerIndex = loginHtml.indexOf('class="login-spinner"');
+  const textIndex = loginHtml.indexOf("Checking your session");
+  assert.ok(spinnerIndex > 0, "spinner markup must exist");
+  assert.ok(textIndex > spinnerIndex, "message must come after the spinner in the stacked layout");
+  assert.match(loginHtml, /<div class="login-checking"[^>]*>\s*<span class="login-spinner"[^>]*><\/span>\s*<span>Checking your session…<\/span>\s*<\/div>/);
+  assert.match(adminCss, /\.login-body\.auth-pending \.login-checking\{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:[^;]+;min-height:100vh;min-height:100dvh;padding:[^;]+;text-align:center/);
+  assert.match(adminCss, /\.login-checking \.login-spinner\{flex:none\}/);
+  assert.match(adminCss, /\.login-body\.auth-pending \.login-page\{display:none\}/);
+  assert.match(adminCss, /@media \(prefers-reduced-motion:reduce\)\{\.skeleton,\.login-spinner\{animation:none\}\}/);
+});
+
+test("every protected portal page hides its shell until authentication and role checks pass", async () => {
+  const protectedPages = ["index.html", "articles.html", "gallery.html", "albums.html", "staff.html", "approvals.html", "enquiries.html", "activity.html", "announcements.html", "notifications.html", "settings.html", "profile.html"];
+  for (const file of protectedPages) {
+    const html = await readFile(path.join(root, "admin", file), "utf8");
+    assert.match(html, /<body data-page="[a-z]+" class="auth-pending">/, file);
+  }
+  assert.match(adminCss, /body\.auth-pending \.admin-shell\{visibility:hidden\}/);
+});
+
+test("all portal data pages show shared skeleton placeholders instead of loading text", async () => {
+  const containers = [
+    ["articles.html", 'id="articleList"'],
+    ["gallery.html", 'id="photoGrid"'],
+    ["albums.html", 'id="albumList"'],
+    ["staff.html", 'id="staffList"'],
+    ["approvals.html", 'id="approvalList"'],
+    ["enquiries.html", 'id="enqList"'],
+    ["activity.html", 'id="activityList"'],
+    ["announcements.html", 'id="annList"'],
+    ["notifications.html", 'id="notificationList"'],
+    ["settings.html", 'id="featuredPhotoList"']
+  ];
+  for (const [file, marker] of containers) {
+    const html = await readFile(path.join(root, "admin", file), "utf8");
+    const start = html.indexOf(marker);
+    assert.ok(start >= 0, `${file} container must exist`);
+    assert.match(html, new RegExp(marker + '[^>]*aria-busy="true"'), `${file} must start as busy`);
+    assert.match(html.slice(start, start + 700), /class="skeleton[ "]/, `${file} must contain skeleton placeholders`);
+    assert.match(html.slice(start, start + 700), /class="sr-only"/, `${file} must announce loading to assistive tech`);
+    assert.doesNotMatch(html, /<p class="muted">Loading /, `${file} must not show old loading text`);
+  }
+  assert.match(adminCss, /\.skeleton-panel\{/);
+  assert.match(adminCss, /\.skeleton-thumb\{/);
+  assert.match(adminCss, /\.skeleton-title\{/);
+  assert.match(adminCss, /\.skeleton-pill\{/);
+  assert.match(adminCss, /\.sr-only\{/);
+  assert.match(adminCss, /\.load-error\{/);
+  assert.match(adminCss, /\.featured-photo-list\[aria-busy="true"\]\{display:block\}/);
+});
+
+test("portal controllers move from skeleton loading to content, empty state or error", () => {
+  assert.match(adminJs, /function skeletonMarkup\(kind, count, label\)/);
+  assert.match(adminJs, /function showLoading\(el, kind, count, label\)/);
+  assert.match(adminJs, /function finishLoading\(el\)/);
+  assert.match(adminJs, /function showLoadError\(el, message\)/);
+  assert.match(adminJs, /showLoading\(listEl, "cards", 3, "Loading articles…"\)/);
+  assert.match(adminJs, /showLoading\(\$\("approvalList"\), "cards", 2, "Loading submissions…"\)/);
+  assert.match(adminJs, /showLoading\(\$\("myActivity"\), "lines", 3, "Loading review activity…"\)/);
+  assert.match(adminJs, /showLoading\(\$\("notificationList"\), "cards", 2, "Loading notifications…"\)/);
+  assert.match(adminJs, /showLoading\(\$\("albumList"\), "cards", 2, "Loading albums…"\)/);
+  assert.match(adminJs, /showLoading\(\$\("annList"\), "cards", 2, "Loading announcements…"\)/);
+  assert.match(adminJs, /showLoading\(\$\("enqList"\), "cards", 2, "Loading enquiries…"\)/);
+  assert.match(adminJs, /showLoading\(\$\("staffList"\), "cards", 2, "Loading staff…"\)/);
+  assert.match(adminJs, /showLoading\(\$\("activityList"\), "lines", 5, "Loading activity…"\)/);
+  assert.match(adminJs, /showLoading\(\$\("featuredPhotoList"\), "lines", 4, "Loading published photographs…"\)/);
+  assert.match(galleryJs, /api\.skeleton\(grid, "thumbs", 6, "Loading photographs…"\)/);
+  assert.match(adminJs, /finishLoading\(listEl\)/);
+  assert.match(adminJs, /finishLoading\(\$\("approvalList"\)\)/);
+  assert.match(adminJs, /finishLoading\(\$\("myActivity"\)\)/);
+  assert.match(adminJs, /finishLoading\(\$\("notificationList"\)\)/);
+  assert.match(adminJs, /finishLoading\(\$\("albumList"\)\)/);
+  assert.match(adminJs, /finishLoading\(\$\("annList"\)\)/);
+  assert.match(adminJs, /finishLoading\(\$\("enqList"\)\)/);
+  assert.match(adminJs, /finishLoading\(\$\("staffList"\)\)/);
+  assert.match(adminJs, /finishLoading\(\$\("activityList"\)\)/);
+  assert.match(adminJs, /finishLoading\(\$\("featuredPhotoList"\)\)/);
+  assert.match(galleryJs, /grid\.removeAttribute\("aria-busy"\)/);
+});
+
+test("portal pages keep clear empty states after loading completes", () => {
+  assert.match(adminJs, /No articles in this view yet\./);
+  assert.match(adminJs, /No albums yet\./);
+  assert.match(adminJs, /No announcements yet\./);
+  assert.match(adminJs, /No staff profiles\./);
+  assert.match(adminJs, /Nothing is waiting for review\./);
+  assert.match(adminJs, /No enquiries match your filters\./);
+  assert.match(adminJs, /No enquiries yet\./);
+  assert.match(adminJs, /No activity logged yet\./);
+  assert.match(adminJs, /No review activity yet\./);
+  assert.match(adminJs, /Notifications will appear here when an authorized system workflow is enabled\./);
+  assert.match(adminJs, /Publish photographs in Gallery Management to choose them here\./);
+  assert.match(galleryJs, /No photographs yet\./);
+});
+
+test("failed portal queries show inline errors instead of empty states or endless skeletons", () => {
+  assert.doesNotMatch(adminJs, /listStaffRecords\("articles"\)\.catch\(function \(\) \{ return \[\]; \}\)/);
+  assert.doesNotMatch(adminJs, /listStaffRecords\("gallery"\)\.catch\(function \(\) \{ return \[\]; \}\)/);
+  assert.match(adminJs, /showLoadError\(listEl, e\.message \|\| "Articles could not be loaded\./);
+  assert.match(adminJs, /showLoadError\(\$\("albumList"\), e\.message \|\| "Albums could not be loaded\./);
+  assert.match(adminJs, /showLoadError\(\$\("annList"\), e\.message \|\| "Announcements could not be loaded\./);
+  assert.match(adminJs, /showLoadError\(\$\("notificationList"\), e\.message \|\| "Notifications could not be loaded\./);
+  assert.match(adminJs, /showLoadError\(\$\("enqList"\), e\.message \|\| "Enquiries could not be loaded\./);
+  assert.match(adminJs, /showLoadError\(\$\("staffList"\), e\.message \|\| "Staff records could not be loaded\./);
+  assert.match(adminJs, /showLoadError\(\$\("activityList"\), e\.message \|\| "Activity could not be loaded\./);
+  assert.match(adminJs, /showLoadError\(\$\("approvalList"\), e\.message \|\| "Submissions could not be loaded\./);
+  assert.match(adminJs, /showLoadError\(\$\("myActivity"\), e\.message \|\| "Review activity could not be loaded\./);
+  assert.match(adminJs, /showLoadError\(\$\("featuredPhotoList"\), e\.message \|\| "Settings could not be loaded\./);
+  assert.match(adminJs, /showLoadError\(\$\("featuredPhotoList"\), "Published photographs could not be loaded\./);
+  assert.match(galleryJs, /api\.loadError\(grid, message\)/);
+  assert.match(adminJs, /el\.removeAttribute\("aria-busy"\);\s*el\.innerHTML = '<div class="load-error" role="alert">'/);
+});
+
+test("skeleton and session-checking layouts adapt to mobile without layout shift", () => {
+  assert.match(adminCss, /\.skeleton-thumb\{background:#fff;border:1px solid var\(--line\);border-radius:14px;overflow:hidden\}/);
+  assert.match(adminCss, /\.skeleton-img\{width:100%;aspect-ratio:4\/3;border-radius:0\}/);
+  assert.match(adminCss, /\.thumb-grid\{display:grid;grid-template-columns:repeat\(auto-fill,minmax\(190px,1fr\)\)/);
+  assert.match(adminCss, /@media \(max-width:960px\)\{[\s\S]*?\.stat-grid\{grid-template-columns:repeat\(2,1fr\)\}/);
+  assert.match(adminCss, /\.skeleton-panel\{background:#fff;border:1px solid var\(--line\);border-radius:16px/);
+  assert.match(adminCss, /@media \(prefers-reduced-motion:reduce\)\{\.skeleton,\.login-spinner\{animation:none\}\}/);
 });

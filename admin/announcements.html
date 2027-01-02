@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="../assets/img/favicon/apple-touch-icon.png">
 <link rel="stylesheet" href="assets/admin.css">
 </head>
-<body data-page="announcements">
+<body data-page="announcements" class="auth-pending">
 <a class="skip-link" href="#main-content">Skip to main content</a><div class="admin-shell"><aside class="sidebar" id="adminSidebar"></aside><main class="main" id="main-content"><div class="admin-top"><h1>Announcements</h1><a class="btn btn-outline btn-sm" href="../index.html">View Public Website</a></div>
 <div class="panel" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1em">
   <p class="muted" style="margin:0">Published announcements appear in the bar under the public header while they are within their dates.</p>
@@ -31,7 +31,7 @@
   <div class="field"><label for="anExpire">Expires (optional)</label><input id="anExpire" type="datetime-local"></div>
   <div class="actions"><button class="btn btn-primary" id="saveAnnBtn">Save announcement</button></div>
 </div>
-<div id="annList"><p class="muted">Loading announcements…</p></div>
+<div id="annList" aria-busy="true"><span class="sr-only">Loading announcements…</span><div class="skeleton-panel" aria-hidden="true"><span class="skeleton skeleton-title"></span><span class="skeleton skeleton-text"></span><span class="skeleton skeleton-text short"></span><div class="skeleton-row"><span class="skeleton skeleton-pill"></span><span class="skeleton skeleton-pill"></span></div></div><div class="skeleton-panel" aria-hidden="true"><span class="skeleton skeleton-title"></span><span class="skeleton skeleton-text"></span><span class="skeleton skeleton-text short"></span></div></div>
 </main></div><div class="toast" id="toast"></div>
 <script src="../assets/js/firebase/config.js"></script>
 <script src="assets/admin.js"></script>

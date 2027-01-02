@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="../assets/img/favicon/apple-touch-icon.png">
 <link rel="stylesheet" href="assets/admin.css">
 </head>
-<body data-page="albums">
+<body data-page="albums" class="auth-pending">
 <a class="skip-link" href="#main-content">Skip to main content</a><div class="admin-shell"><aside class="sidebar" id="adminSidebar"></aside><main class="main" id="main-content"><div class="admin-top"><h1>Albums</h1><a class="btn btn-outline btn-sm" href="../index.html">View Public Website</a></div>
 <div class="panel" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1em">
   <p class="muted" style="margin:0">Albums organise published photographs on the public Gallery page.</p>
@@ -26,7 +26,7 @@
   <div class="field"><label for="alDesc">Description</label><textarea id="alDesc" rows="3"></textarea></div>
   <div class="actions"><button class="btn btn-primary" id="saveAlbumBtn">Save album</button></div>
 </div>
-<div id="albumList"><p class="muted">Loading albums…</p></div>
+<div id="albumList" aria-busy="true"><span class="sr-only">Loading albums…</span><div class="skeleton-panel" aria-hidden="true"><span class="skeleton skeleton-title"></span><span class="skeleton skeleton-text"></span><span class="skeleton skeleton-text short"></span><div class="skeleton-row"><span class="skeleton skeleton-pill"></span><span class="skeleton skeleton-pill"></span></div></div><div class="skeleton-panel" aria-hidden="true"><span class="skeleton skeleton-title"></span><span class="skeleton skeleton-text"></span><span class="skeleton skeleton-text short"></span><div class="skeleton-row"><span class="skeleton skeleton-pill"></span><span class="skeleton skeleton-pill"></span></div></div></div>
 </main></div><div class="toast" id="toast"></div>
 <script src="../assets/js/firebase/config.js"></script>
 <script src="assets/admin.js"></script>

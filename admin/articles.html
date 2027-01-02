@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="../assets/img/favicon/apple-touch-icon.png">
 <link rel="stylesheet" href="assets/admin.css">
 </head>
-<body data-page="articles">
+<body data-page="articles" class="auth-pending">
 <a class="skip-link" href="#main-content">Skip to main content</a><div class="admin-shell"><aside class="sidebar" id="adminSidebar"></aside><main class="main" id="main-content"><div class="admin-top"><h1>Articles</h1><a class="btn btn-outline btn-sm" href="../index.html">View Public Website</a></div>
 <div class="panel" style="display:flex;gap:1em;flex-wrap:wrap;align-items:end;justify-content:space-between">
   <div class="field" style="margin:0"><label for="artFilter">Filter by status</label>
@@ -53,7 +53,7 @@
   </div>
   <p class="muted" style="font-size:.85rem">Workflow: Draft → Submitted → Under Review → Approved → Published. Editors create, edit and submit content; only the Owner or an Administrator can review, approve and publish.</p>
 </div>
-<div id="articleList"><p class="muted">Loading articles…</p></div>
+<div id="articleList" aria-busy="true"><span class="sr-only">Loading articles…</span><div class="skeleton-panel" aria-hidden="true"><span class="skeleton skeleton-title"></span><span class="skeleton skeleton-text"></span><span class="skeleton skeleton-text short"></span><div class="skeleton-row"><span class="skeleton skeleton-pill"></span><span class="skeleton skeleton-pill"></span></div></div><div class="skeleton-panel" aria-hidden="true"><span class="skeleton skeleton-title"></span><span class="skeleton skeleton-text"></span><span class="skeleton skeleton-text short"></span><div class="skeleton-row"><span class="skeleton skeleton-pill"></span><span class="skeleton skeleton-pill"></span></div></div><div class="skeleton-panel" aria-hidden="true"><span class="skeleton skeleton-title"></span><span class="skeleton skeleton-text"></span><span class="skeleton skeleton-text short"></span><div class="skeleton-row"><span class="skeleton skeleton-pill"></span><span class="skeleton skeleton-pill"></span></div></div></div>
 <div class="modal-bg" id="previewModal"><div class="modal">
   <div style="display:flex;justify-content:space-between;align-items:center"><h2>Preview</h2><button class="btn btn-outline btn-sm" id="previewClose">Close</button></div>
   <div id="previewBody"></div>

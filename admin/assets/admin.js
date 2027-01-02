@@ -84,6 +84,33 @@
     else if (card) card.insertBefore(n, card.querySelector("form") || null);
     else document.body.insertBefore(n, document.body.firstChild);
   }
+  function skeletonMarkup(kind, count, label) {
+    var out = '<span class="sr-only">' + esc(label || "Loading…") + "</span>";
+    var n = count || 3, i;
+    if (kind === "thumbs") {
+      for (i = 0; i < n; i++) out += '<div class="skeleton-thumb" aria-hidden="true"><span class="skeleton skeleton-img"></span><div class="skeleton-body"><span class="skeleton skeleton-text"></span><span class="skeleton skeleton-text short"></span></div></div>';
+      return out;
+    }
+    if (kind === "lines") {
+      for (i = 0; i < n; i++) out += '<span class="skeleton skeleton-line' + (i === n - 1 ? " short" : "") + '" aria-hidden="true"></span>';
+      return out;
+    }
+    for (i = 0; i < n; i++) out += '<div class="skeleton-panel" aria-hidden="true"><span class="skeleton skeleton-title"></span><span class="skeleton skeleton-text"></span><span class="skeleton skeleton-text short"></span><div class="skeleton-row"><span class="skeleton skeleton-pill"></span><span class="skeleton skeleton-pill"></span></div></div>';
+    return out;
+  }
+  function showLoading(el, kind, count, label) {
+    if (!el) return;
+    el.setAttribute("aria-busy", "true");
+    el.innerHTML = skeletonMarkup(kind, count, label);
+  }
+  function finishLoading(el) {
+    if (el) el.removeAttribute("aria-busy");
+  }
+  function showLoadError(el, message) {
+    if (!el) return;
+    el.removeAttribute("aria-busy");
+    el.innerHTML = '<div class="load-error" role="alert">' + esc(message || "This content could not be loaded. Reload the page and try again.") + "</div>";
+  }
   function roleLabel(r) {
     return {
       owner: "Owner",
@@ -385,10 +412,11 @@
       $("newArticleBtn").hidden = !canCreateContent();
       if (!canCreateContent()) $("newArticleBtn").setAttribute("aria-hidden", "true");
       function load() {
+        showLoading(listEl, "cards", 3, "Loading articles…");
         fs.listStaffRecords("articles").then(function (rows) {
           cached = rows.sort(function (a, b) { return millis(b.updated_at || b.created_at) - millis(a.updated_at || a.created_at); });
           var shown = statusFilter === "all" ? cached : cached.filter(function (a) { return a.status === statusFilter; });
-          if (!shown.length) { listEl.innerHTML = '<div class="empty">No articles in this view yet.</div>'; return; }
+          if (!shown.length) { listEl.innerHTML = '<div class="empty">No articles in this view yet.</div>'; finishLoading(listEl); return; }
           listEl.innerHTML = shown.map(function (a) {
             var creatorOwned = createdByUser(a, "author_id");
             var own = managesContent(a) || creatorOwned;
@@ -411,10 +439,11 @@
               (canDelete ? '<button class="btn btn-danger btn-sm" data-act="delete" data-id="' + a.id + '">Delete</button>' : "") +
               "</div></div>";
           }).join("");
+          finishLoading(listEl);
           listEl.querySelectorAll("button[data-act]").forEach(function (b) {
             b.addEventListener("click", function () { act(b.getAttribute("data-act"), b.getAttribute("data-id")); });
           });
-        }).catch(function (e) { toast(e.message || "Articles could not be loaded.", true); });
+        }).catch(function (e) { showLoadError(listEl, e.message || "Articles could not be loaded. Reload the page and try again."); });
       }
       function act(action, id) {
         if (action === "edit") return openEditor(id);
@@ -521,9 +550,11 @@
 
     approvals: function () {
       function load() {
+        showLoading($("approvalList"), "cards", 2, "Loading submissions…");
+        showLoading($("myActivity"), "lines", 3, "Loading review activity…");
         Promise.all([
-          fs.listStaffRecords("articles").catch(function () { return []; }),
-          fs.listStaffRecords("gallery").catch(function () { return []; })
+          fs.listStaffRecords("articles"),
+          fs.listStaffRecords("gallery")
         ]).then(function (res) {
           var arts = res[0].filter(function (a) { return ["submitted", "under_review"].indexOf(a.status) >= 0; })
             .sort(function (a, b) { return millis(a.updated_at) - millis(b.updated_at); });
@@ -550,6 +581,7 @@
               '<button class="btn btn-danger btn-sm" data-kind="photo" data-act="rejected" data-id="' + p.id + '">Reject</button></div></div>';
           });
           $("approvalList").innerHTML = html;
+          finishLoading($("approvalList"));
           $("approvalList").querySelectorAll("button[data-act]").forEach(function (b) {
             b.addEventListener("click", function () { review(b.getAttribute("data-kind"), b.getAttribute("data-act"), b.getAttribute("data-id")); });
           });
@@ -559,12 +591,15 @@
               if (img && url) img.src = url;
             }).catch(function () {});
           });
+        }).catch(function (e) {
+          showLoadError($("approvalList"), e.message || "Submissions could not be loaded. Reload the page and try again.");
         });
         fs.listRecentApprovalComments(15).then(function (items) {
           $("myActivity").innerHTML = items.length
             ? "<ul>" + items.map(function (c) { return "<li><strong>" + esc(c.action) + "</strong> · " + fmtDate(c.created_at) + (c.note ? " — “" + esc(c.note) + "”" : "") + "</li>"; }).join("") + "</ul>"
             : "<p class='muted'>No review activity yet.</p>";
-        }).catch(function () { $("myActivity").innerHTML = "<p class='muted'>Review activity could not be loaded.</p>"; });
+          finishLoading($("myActivity"));
+        }).catch(function (e) { showLoadError($("myActivity"), e.message || "Review activity could not be loaded. Reload the page and try again."); });
       }
       function review(kind, action, id) {
         var noteEl = $("note-" + id);
@@ -596,6 +631,7 @@
       if (!window.NaggalamaGalleryAdmin) return toast("Gallery tools could not be loaded. Refresh the page and try again.", true);
       window.NaggalamaGalleryAdmin.init({
         user: user, profile: profile, toast: toast, esc: esc,
+        skeleton: showLoading, loadError: showLoadError, finishLoading: finishLoading,
         listGallery: function () { return fs.listStaffRecords("gallery"); },
         listAlbums: function () { return fs.listStaffRecords("gallery_albums"); },
         saveGalleryRecord: fs.saveGalleryRecord,
@@ -615,6 +651,7 @@
 
     notifications: function () {
       function load() {
+        showLoading($("notificationList"), "cards", 2, "Loading notifications…");
         fs.listOwnNotifications(100).then(function (rows) {
           $("notificationList").innerHTML = rows.length ? rows.map(function (n) {
             var href = typeof n.href === "string" && /^(https:\/\/|\/(?!\/)|[a-z0-9_-]+\.html)/i.test(n.href) ? n.href : "";
@@ -623,12 +660,13 @@
               '<div class="actions" style="margin:0">' + (href ? '<a class="btn btn-outline btn-sm" href="' + esc(href) + '">Open</a>' : "") +
               (!n.read_at ? '<button class="btn btn-primary btn-sm" data-id="' + n.id + '">Mark read</button>' : "") + "</div></div>";
           }).join("") : '<div class="empty">Notifications will appear here when an authorized system workflow is enabled.</div>';
+          finishLoading($("notificationList"));
           $("notificationList").querySelectorAll("button[data-id]").forEach(function (b) {
             b.addEventListener("click", function () {
               fs.markNotificationRead(b.dataset.id).then(load).catch(function (e) { toast(e.message || "The notification could not be updated.", true); });
             });
           });
-        }).catch(function (e) { toast(e.message || "Notifications could not be loaded.", true); });
+        }).catch(function (e) { showLoadError($("notificationList"), e.message || "Notifications could not be loaded. Reload the page and try again."); });
       }
       load();
     },
@@ -638,6 +676,7 @@
       $("newAlbumBtn").hidden = !canCreateContent();
       if (!canCreateContent()) $("alFormWrap").hidden = true;
       function load() {
+        showLoading($("albumList"), "cards", 2, "Loading albums…");
         fs.listStaffRecords("gallery_albums").then(function (rows) {
           cachedAlbums = rows.sort(function (a, b) { return (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0); });
           $("albumList").innerHTML = cachedAlbums.length ? cachedAlbums.map(function (a) {
@@ -659,10 +698,11 @@
               (isAdmin() && status === "published" ? '<button class="btn btn-outline btn-sm" data-act="unpublish" data-id="' + a.id + '">Unpublish</button>' : "") +
               (canDelete ? '<button class="btn btn-danger btn-sm" data-act="delete" data-id="' + a.id + '">Delete</button>' : "") + "</div></div>";
           }).join("") : '<div class="empty">No albums yet.</div>';
+          finishLoading($("albumList"));
           $("albumList").querySelectorAll("button[data-act]").forEach(function (b) {
             b.addEventListener("click", function () { act(b.getAttribute("data-act"), b.getAttribute("data-id")); });
           });
-        }).catch(function (e) { toast(e.message || "Albums could not be loaded.", true); });
+        }).catch(function (e) { showLoadError($("albumList"), e.message || "Albums could not be loaded. Reload the page and try again."); });
       }
       function act(action, id) {
         if (!canCreateContent()) return toast("Your staff role cannot manage albums.", true);
@@ -704,6 +744,7 @@
       $("newAnnBtn").hidden = !canCreateContent();
       if (!canCreateContent()) $("anFormWrap").hidden = true;
       function load() {
+        showLoading($("annList"), "cards", 2, "Loading announcements…");
         fs.listStaffRecords("announcements").then(function (rows) {
           cached = rows.sort(function (a, b) { return millis(b.created_at) - millis(a.created_at); });
           $("annList").innerHTML = cached.length ? cached.map(function (a) {
@@ -725,10 +766,11 @@
               (isAdmin() && status === "published" ? '<button class="btn btn-outline btn-sm" data-act="unpublish" data-id="' + a.id + '">Unpublish</button>' : "") +
               (canDelete ? '<button class="btn btn-danger btn-sm" data-act="delete" data-id="' + a.id + '">Delete</button>' : "") + "</div></div>";
           }).join("") : '<div class="empty">No announcements yet.</div>';
+          finishLoading($("annList"));
           $("annList").querySelectorAll("button[data-act]").forEach(function (b) {
             b.addEventListener("click", function () { act(b.getAttribute("data-act"), b.getAttribute("data-id")); });
           });
-        }).catch(function (e) { toast(e.message || "Announcements could not be loaded.", true); });
+        }).catch(function (e) { showLoadError($("annList"), e.message || "Announcements could not be loaded. Reload the page and try again."); });
       }
       function act(action, id) {
         if (!canCreateContent()) return toast("Your staff role cannot manage announcements.", true);
@@ -804,16 +846,18 @@
             '<button class="btn btn-outline btn-sm" data-act="pending" data-id="' + e.id + '">Mark pending</button>' +
             '<button class="btn btn-outline btn-sm" data-act="archived" data-id="' + e.id + '">Archive</button>' +
             (isAdmin() ? '<button class="btn btn-danger btn-sm" data-act="delete" data-id="' + e.id + '">Delete</button>' : "") + "</div></div>";
-        }).join("") : '<div class="empty">No enquiries match.</div>';
+        }).join("") : (cached.length ? '<div class="empty">No enquiries match your filters.</div>' : '<div class="empty">No enquiries yet.</div>');
+        finishLoading($("enqList"));
         $("enqList").querySelectorAll("button[data-act]").forEach(function (b) {
           b.addEventListener("click", function () { act(b.getAttribute("data-act"), b.getAttribute("data-id")); });
         });
       }
       function load() {
+        showLoading($("enqList"), "cards", 2, "Loading enquiries…");
         loadStaff().then(function () {
-          fs.listEnquiries().then(function (rows) { cached = rows; render(); })
-            .catch(function (e) { toast(e.message || "Enquiries could not be loaded.", true); });
-        });
+          return fs.listEnquiries();
+        }).then(function (rows) { cached = rows; render(); })
+          .catch(function (e) { showLoadError($("enqList"), e.message || "Enquiries could not be loaded. Reload the page and try again."); });
       }
       function act(action, id) {
         if (action === "delete" && !confirm("Delete this enquiry permanently?")) return;
@@ -950,6 +994,7 @@
         });
       }
       function loadStaff() {
+        showLoading($("staffList"), "cards", 2, "Loading staff…");
         fs.listTeachers().then(function (rows) {
           var recipient = $("ownershipRecipient");
           if (isOwner() && recipient) {
@@ -977,6 +1022,7 @@
               (!legacyRole ? '<button class="btn btn-outline btn-sm" data-act="toggle" data-id="' + p.id + '">' + (p.is_active ? "Deactivate" : "Activate") + "</button>" : "") : "") +
               "</div></div>";
           }).join("") || '<div class="empty">No staff profiles.</div>';
+          finishLoading($("staffList"));
           $("staffList").querySelectorAll("button[data-act]").forEach(function (b) {
             b.addEventListener("click", function () {
               var id = b.getAttribute("data-id"), action = b.getAttribute("data-act");
@@ -999,23 +1045,26 @@
             });
           });
           loadOwnershipTransfer();
-        }).catch(function (e) { toast(e.message || "Staff records could not be loaded.", true); });
+        }).catch(function (e) { showLoadError($("staffList"), e.message || "Staff records could not be loaded. Reload the page and try again."); });
       }
       loadStaff();
     },
 
     activity: function () {
+      showLoading($("activityList"), "lines", 5, "Loading activity…");
       fs.listAuditLogs(150).then(function (rows) {
         $("activityList").innerHTML = rows.length
           ? "<ul>" + rows.map(function (x) { return "<li><strong>" + esc(x.action) + "</strong> · " + esc(x.actor_uid || "—") + " · " + esc(x.entity || "") + (x.entity_id ? "/" + esc(x.entity_id) : "") + " · " + fmtDate(x.created_at) + "</li>"; }).join("") + "</ul>"
           : '<div class="empty">No activity logged yet.</div>';
-      }).catch(function (e) { toast(e.message || "Activity could not be loaded.", true); });
+        finishLoading($("activityList"));
+      }).catch(function (e) { showLoadError($("activityList"), e.message || "Activity could not be loaded. Reload the page and try again."); });
     },
 
     settings: function () {
       var saveButton = $("saveSettingsBtn"), featuredReady = false, settingsReady = false, featuredLoaded = false, selectedPhotos = [];
       saveButton.disabled = true;
       function updateSaveAvailability() { saveButton.disabled = !(featuredReady && settingsReady); }
+      showLoading($("featuredPhotoList"), "lines", 4, "Loading published photographs…");
       fs.getPublicSettings().then(function (map) {
         var c = (map.contact || {}).value || {}, s = (map.socials || {}).value || {}, h = (map.homepage || {}).value || {}, f = (map.footer || {}).value || {};
         [["phone", c.phone], ["email", c.email], ["address", c.address], ["hours", c.hours],
@@ -1032,6 +1081,7 @@
             var label = photo.caption || photo.title || "Untitled photograph";
             return '<label class="featured-photo-option"><input class="home-featured-photo" type="checkbox" value="' + esc(photo.id) + '"' + (selectedPhotos.indexOf(photo.id) >= 0 ? " checked" : "") + "><span>" + esc(label) + "</span></label>";
           }).join("") || '<p class="muted">Publish photographs in Gallery Management to choose them here.</p>';
+          finishLoading($("featuredPhotoList"));
           $("featuredPhotoList").querySelectorAll(".home-featured-photo").forEach(function (box) {
             box.addEventListener("change", function () {
               if (this.checked && $("featuredPhotoList").querySelectorAll(".home-featured-photo:checked").length > 6) { this.checked = false; toast("Choose up to six featured photographs.", true); }
@@ -1039,10 +1089,10 @@
           });
           featuredReady = true; updateSaveAvailability();
         }).catch(function () {
-          $("featuredPhotoList").innerHTML = '<p class="muted">Published photographs could not be loaded. Existing selections will be kept.</p>';
+          showLoadError($("featuredPhotoList"), "Published photographs could not be loaded. Existing selections will be kept.");
           featuredReady = true; updateSaveAvailability();
         });
-      }).catch(function (e) { toast(e.message || "Settings could not be loaded.", true); });
+      }).catch(function (e) { showLoadError($("featuredPhotoList"), e.message || "Settings could not be loaded. Reload the page and try again."); });
       saveButton.addEventListener("click", function () {
         var phone = $("set-phone").value.trim(), email = $("set-email").value.trim();
         var hero = $("set-hero-image").value.trim();

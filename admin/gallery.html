@@ -14,14 +14,14 @@
 <link rel="apple-touch-icon" sizes="180x180" href="../assets/img/favicon/apple-touch-icon.png">
 <link rel="stylesheet" href="assets/admin.css">
 </head>
-<body data-page="gallery">
+<body data-page="gallery" class="auth-pending">
 <a class="skip-link" href="#main-content">Skip to main content</a><div class="admin-shell"><aside class="sidebar" id="adminSidebar"></aside><main class="main" id="main-content"><div class="admin-top"><h1>Gallery Management</h1><a class="btn btn-outline btn-sm" href="../index.html">View Public Website</a></div>
 <div class="panel">
   <div class="dropzone" id="dropzone">Drag &amp; drop photographs here, or click to choose files.<br><span style="font-size:.85rem">JPEG, PNG or WebP · up to 8 MB each. Photographs stay private until the Owner or an Administrator approves and publishes them.</span></div>
   <input type="file" id="fileInput" accept="image/*" multiple hidden>
   <p class="muted" style="margin:.8em 0 0">Before publishing a photograph, the Owner or an Administrator must attest that the school has permission to publish it and appropriate consent for any students shown. This consent attestation is separate from the approval decision.</p>
 </div>
-<div class="thumb-grid" id="photoGrid"><p class="muted">Loading photographs…</p></div>
+<div class="thumb-grid" id="photoGrid" aria-busy="true"><span class="sr-only">Loading photographs…</span><div class="skeleton-thumb" aria-hidden="true"><span class="skeleton skeleton-img"></span><div class="skeleton-body"><span class="skeleton skeleton-text"></span><span class="skeleton skeleton-text short"></span></div></div><div class="skeleton-thumb" aria-hidden="true"><span class="skeleton skeleton-img"></span><div class="skeleton-body"><span class="skeleton skeleton-text"></span><span class="skeleton skeleton-text short"></span></div></div><div class="skeleton-thumb" aria-hidden="true"><span class="skeleton skeleton-img"></span><div class="skeleton-body"><span class="skeleton skeleton-text"></span><span class="skeleton skeleton-text short"></span></div></div><div class="skeleton-thumb" aria-hidden="true"><span class="skeleton skeleton-img"></span><div class="skeleton-body"><span class="skeleton skeleton-text"></span><span class="skeleton skeleton-text short"></span></div></div></div>
 </main></div><div class="toast" id="toast"></div>
 <script src="../assets/js/firebase/config.js"></script>
 <script src="assets/gallery.js"></script>

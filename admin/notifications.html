@@ -11,10 +11,10 @@
 <link rel="icon" type="image/png" sizes="16x16" href="../assets/img/favicon/favicon-16x16.png">
 <link rel="apple-touch-icon" sizes="180x180" href="../assets/img/favicon/apple-touch-icon.png"><link rel="stylesheet" href="assets/admin.css">
 </head>
-<body data-page="notifications">
+<body data-page="notifications" class="auth-pending">
 <a class="skip-link" href="#main-content">Skip to main content</a><div class="admin-shell"><aside class="sidebar" id="adminSidebar"></aside><main class="main" id="main-content">
 <div class="admin-top"><h1>Notifications</h1><a class="btn btn-outline btn-sm" href="../index.html">View Public Website</a></div>
-<p class="muted">Updates about your article and photo submissions, with review notes from editors.</p><div id="notificationList"><p class="muted">Loading notifications…</p></div>
+<p class="muted">Updates about your article and photo submissions, with review notes from editors.</p><div id="notificationList" aria-busy="true"><span class="sr-only">Loading notifications…</span><div class="skeleton-panel" aria-hidden="true"><span class="skeleton skeleton-title"></span><span class="skeleton skeleton-text"></span><span class="skeleton skeleton-text short"></span></div><div class="skeleton-panel" aria-hidden="true"><span class="skeleton skeleton-title"></span><span class="skeleton skeleton-text"></span><span class="skeleton skeleton-text short"></span></div></div>
 </main></div><div class="toast" id="toast"></div>
 <script src="../assets/js/firebase/config.js"></script><script src="assets/admin.js"></script></body>
 </html>

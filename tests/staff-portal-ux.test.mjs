@@ -8,6 +8,7 @@ const root = process.cwd();
 const dashboardScript = await readFile(path.join(root, "admin/assets/dashboard.js"), "utf8");
 const adminJs = await readFile(path.join(root, "admin/assets/admin.js"), "utf8");
 const galleryJs = await readFile(path.join(root, "admin/assets/gallery.js"), "utf8");
+const activityJs = await readFile(path.join(root, "admin/assets/activity.js"), "utf8");
 const adminCss = await readFile(path.join(root, "admin/assets/admin.css"), "utf8");
 const dashboardHtml = await readFile(path.join(root, "admin/index.html"), "utf8");
 const loginHtml = await readFile(path.join(root, "admin/login.html"), "utf8");
@@ -283,7 +284,7 @@ test("portal pages keep clear empty states after loading completes", () => {
   assert.match(adminJs, /Nothing is waiting for review\./);
   assert.match(adminJs, /No enquiries match your filters\./);
   assert.match(adminJs, /No enquiries yet\./);
-  assert.match(adminJs, /No activity logged yet\./);
+  assert.match(activityJs, /No activity logged yet\./);
   assert.match(adminJs, /No review activity yet\./);
   assert.match(adminJs, /Notifications will appear here when an authorized system workflow is enabled\./);
   assert.match(adminJs, /Publish photographs in Gallery Management to choose them here\./);

@@ -211,6 +211,11 @@ body.auth-pending .admin-shell{visibility:hidden}
 .skeleton-img{width:100%;aspect-ratio:4/3;border-radius:0}
 .skeleton-thumb .skeleton-body{padding:.9em}
 .load-error{background:#FDECEA;border:1px solid #F0C4C0;color:#7A1A15;border-radius:14px;padding:1em 1.3em;font-weight:650}
+.activity-list{list-style:none;padding:0;margin:0;max-width:100%}
+.activity-list li{overflow-wrap:anywhere;word-break:break-word;line-height:1.55;padding:.35em 0}
+.activity-list li + li{border-top:1px solid var(--line)}
+.activity-actor{font-weight:750;color:var(--deep)}
+.activity-target{overflow-wrap:anywhere}
 .featured-photo-list[aria-busy="true"]{display:block}
 @keyframes skeleton-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
 @media (prefers-reduced-motion:reduce){.skeleton,.login-spinner{animation:none}}

@@ -9,6 +9,8 @@
   var profile = null;
   var user = null;
   var fs = null, authApi = null, cloudApi = null, backendApi = null, firebaseApp = null;
+  var activityApi = window.NaggalamaActivity || null;
+  var staffNameLookupPromise = null;
   var PAGE_ROLES = {
     staff: ["owner", "admin"],
     settings: ["owner", "admin"],
@@ -110,6 +112,16 @@
     if (!el) return;
     el.removeAttribute("aria-busy");
     el.innerHTML = '<div class="load-error" role="alert">' + esc(message || "This content could not be loaded. Reload the page and try again.") + "</div>";
+  }
+  function getStaffNameLookup() {
+    if (!activityApi) return Promise.resolve({});
+    if (!staffNameLookupPromise) {
+      // One shared teachers query resolves every activity actor on the page.
+      staffNameLookupPromise = fs.listTeachers().then(function (rows) {
+        return activityApi.buildStaffLookup(rows);
+      }).catch(function () { return {}; });
+    }
+    return staffNameLookupPromise;
   }
   function roleLabel(r) {
     return {
@@ -386,9 +398,11 @@
       });
       if (isAdmin()) {
         fs.listAuditLogs(8).then(function (items) {
-          $("recentActivity").innerHTML = items.length
-            ? "<ul>" + items.map(function (x) { return "<li><strong>" + esc(x.action) + "</strong> · " + esc(x.actor_uid || "system") + " · " + fmtDate(x.created_at) + "</li>"; }).join("") + "</ul>"
-            : "<p class='muted'>No activity yet.</p>";
+          return getStaffNameLookup().then(function (lookup) {
+            $("recentActivity").innerHTML = activityApi
+              ? activityApi.renderRecentActivity(items, lookup, fmtDate)
+              : "<p class='muted'>Activity could not be loaded.</p>";
+          });
         }).catch(function () { $("recentActivity").innerHTML = "<p class='muted'>Activity could not be loaded.</p>"; });
       } else {
         $("recentActivity").innerHTML = "<p class='muted'>Activity logs are available to Administrators and Owners.</p>";
@@ -1052,10 +1066,15 @@
 
     activity: function () {
       showLoading($("activityList"), "lines", 5, "Loading activity…");
-      fs.listAuditLogs(150).then(function (rows) {
-        $("activityList").innerHTML = rows.length
-          ? "<ul>" + rows.map(function (x) { return "<li><strong>" + esc(x.action) + "</strong> · " + esc(x.actor_uid || "—") + " · " + esc(x.entity || "") + (x.entity_id ? "/" + esc(x.entity_id) : "") + " · " + fmtDate(x.created_at) + "</li>"; }).join("") + "</ul>"
-          : '<div class="empty">No activity logged yet.</div>';
+      if (!activityApi) {
+        showLoadError($("activityList"), "Activity could not be loaded. Reload the page and try again.");
+        return;
+      }
+      Promise.all([
+        fs.listAuditLogs(150),
+        getStaffNameLookup()
+      ]).then(function (res) {
+        $("activityList").innerHTML = activityApi.renderActivityList(res[0], res[1], fmtDate);
         finishLoading($("activityList"));
       }).catch(function (e) { showLoadError($("activityList"), e.message || "Activity could not be loaded. Reload the page and try again."); });
     },
